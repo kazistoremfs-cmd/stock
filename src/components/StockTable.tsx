@@ -1,0 +1,317 @@
+import { Edit3, Filter, MessageCircle, Plus, Search, Trash2 } from 'lucide-react';
+import { ITEM_CATEGORIES } from '../data/initialData';
+import { InventoryItem } from '../types/inventory';
+
+interface StockTableProps {
+  items: InventoryItem[];
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
+  categoryFilter: string;
+  onCategoryFilterChange: (value: string) => void;
+  lowStockOnly: boolean;
+  lowStockCount: number;
+  onToggleLowStockOnly: () => void;
+  onOpenOrderList: () => void;
+  onStockIn: (item: InventoryItem) => void;
+  onStockOut: (item: InventoryItem) => void;
+  onEditItem: (item: InventoryItem) => void;
+  onDeleteItem: (item: InventoryItem) => void;
+  onOpenAddItem: () => void;
+  onClearFilters: () => void;
+}
+
+export function StockTable({
+  items,
+  searchQuery,
+  onSearchChange,
+  categoryFilter,
+  onCategoryFilterChange,
+  lowStockOnly,
+  lowStockCount,
+  onToggleLowStockOnly,
+  onOpenOrderList,
+  onStockIn,
+  onStockOut,
+  onEditItem,
+  onDeleteItem,
+  onOpenAddItem,
+  onClearFilters,
+}: StockTableProps) {
+  const hasActiveFilters = searchQuery.trim() !== '' || categoryFilter !== 'ALL' || lowStockOnly;
+
+  return (
+    <section
+      aria-label="বর্তমান স্টকের তালিকা"
+      className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+    >
+      {/* Search, Scan & Filter Toolbar */}
+      <div className="p-3.5 sm:p-4 border-b border-slate-200 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="আইটেম বা বারকোড খুঁজুন..."
+              className="w-full min-h-[40px] pl-9 pr-3.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
+            />
+          </div>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <select
+              aria-label="ক্যাটাগরি ফিল্টার"
+              value={categoryFilter}
+              onChange={(e) => onCategoryFilterChange(e.target.value)}
+              className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600 cursor-pointer"
+            >
+              <option value="ALL">সব ক্যাটাগরি</option>
+              {ITEM_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={onToggleLowStockOnly}
+              className={`flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border transition-colors whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer ${
+                lowStockOnly
+                  ? 'bg-red-600 border-red-600 text-white'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <span>কম স্টক</span>
+            </button>
+
+            {lowStockCount > 0 && (
+              <button
+                type="button"
+                onClick={onOpenOrderList}
+                className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>অর্ডার ({lowStockCount})</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Empty State */}
+      {items.length === 0 ? (
+        <div className="py-12 px-6 text-center">
+          <p className="text-sm font-semibold text-slate-900">কোনো আইটেম পাওয়া যায়নি</p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onClearFilters}
+                className="min-h-[38px] px-4 py-1.5 bg-slate-900 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                সকল স্টক দেখুন
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenAddItem}
+              className="min-h-[38px] px-4 py-1.5 bg-white border border-slate-200 text-slate-800 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-amber-600" />
+              <span>নতুন আইটেম</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Desktop Compact Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500">
+                  <th className="py-2.5 px-4">আইটেম</th>
+                  <th className="py-2.5 px-4 text-right">মজুদ</th>
+                  <th className="py-2.5 px-4 text-right">সর্বনিম্ন</th>
+                  <th className="py-2.5 px-4">অবস্থা</th>
+                  <th className="py-2.5 px-4 text-right">অ্যাকশন</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {items.map((item) => {
+                  const isLow = item.currentStock <= item.minStock;
+                  const isOut = item.currentStock <= 0;
+
+                  return (
+                    <tr
+                      key={item.id}
+                      className={`transition-colors ${
+                        isLow ? 'bg-red-50/40 hover:bg-red-50/70' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-slate-900">{item.name}</span>
+                          {item.spec && (
+                            <span className="text-xs text-slate-500 font-tech">{item.spec}</span>
+                          )}
+                          {item.category && (
+                            <span className="px-1.5 py-0.5 text-[11px] font-tech font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
+                              {item.category}
+                            </span>
+                          )}
+                        </div>
+                        {item.barcode && (
+                          <div className="text-xs text-slate-400 font-tech mt-0.5">
+                            {item.barcode}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-4 text-right font-tech tabular-nums whitespace-nowrap">
+                        <span
+                          className={`font-bold ${isLow ? 'text-red-700' : 'text-slate-900'}`}
+                        >
+                          {item.currentStock}
+                        </span>{' '}
+                        <span className="text-xs text-slate-500">{item.unit}</span>
+                      </td>
+
+                      <td className="py-2.5 px-4 text-right font-tech tabular-nums text-xs text-slate-500 whitespace-nowrap">
+                        {item.minStock} {item.unit}
+                      </td>
+
+                      <td className="py-2.5 px-4 whitespace-nowrap text-xs font-semibold">
+                        {isOut ? (
+                          <span className="text-red-700">শেষ</span>
+                        ) : isLow ? (
+                          <span className="text-red-700">কম</span>
+                        ) : (
+                          <span className="text-emerald-700">ঠিক আছে</span>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onStockIn(item)}
+                            className="min-h-[32px] px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            + জমা
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onStockOut(item)}
+                            disabled={isOut}
+                            className="min-h-[32px] px-2.5 py-1 bg-amber-50 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed text-amber-900 border border-amber-300 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            - ইস্যু
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onEditItem(item)}
+                            aria-label={`${item.name} সম্পাদনা`}
+                            className="min-h-[32px] min-w-[32px] p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteItem(item)}
+                            aria-label={`${item.name} মুছে ফেলুন`}
+                            className="min-h-[32px] min-w-[32px] p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Compact Card List */}
+          <div className="md:hidden divide-y divide-slate-200">
+            {items.map((item) => {
+              const isLow = item.currentStock <= item.minStock;
+              const isOut = item.currentStock <= 0;
+
+              return (
+                <div
+                  key={item.id}
+                  className={`p-3.5 space-y-2.5 ${isLow ? 'bg-red-50/40' : 'bg-white'}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-sm font-semibold text-slate-900 break-words">{item.name}</h3>
+                        {item.spec && (
+                          <span className="text-xs text-slate-500 font-tech">{item.spec}</span>
+                        )}
+                        {item.category && (
+                          <span className="px-1.5 py-0.5 text-[10px] font-tech font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded">
+                            {item.category}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                        {item.barcode && (
+                          <>
+                            <span className="font-tech break-all">{item.barcode}</span>
+                            <span>·</span>
+                          </>
+                        )}
+                        {isOut ? (
+                          <span className="text-red-700 font-medium">স্টক শেষ</span>
+                        ) : isLow ? (
+                          <span className="text-red-700 font-medium">
+                            স্টক কম (সর্বনিম্ন {item.minStock})
+                          </span>
+                        ) : (
+                          <span>
+                            সর্বনিম্ন {item.minStock} {item.unit}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-right font-tech tabular-nums shrink-0">
+                      <span
+                        className={`text-lg font-bold ${isLow ? 'text-red-700' : 'text-slate-900'}`}
+                      >
+                        {item.currentStock}
+                      </span>{' '}
+                      <span className="text-xs text-slate-500">{item.unit}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onStockIn(item)}
+                      className="flex-1 min-h-[40px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      + জমা
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStockOut(item)}
+                      disabled={isOut}
+                      className="flex-1 min-h-[40px] px-3 py-1.5 bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-900 border border-amber-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      - ইস্যু
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

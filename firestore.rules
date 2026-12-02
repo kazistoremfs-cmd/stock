@@ -1,0 +1,195 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny global catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function isVerifiedOwner(userId) {
+      return isEmailVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isNonNegativeNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 10000000;
+    }
+
+    function isPositiveNumber(val) {
+      return (val is int || val is float) && val > 0 && val <= 10000000;
+    }
+
+    // Validation blueprints synchronized with firebase-blueprint.json
+    function isValidProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'role', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.email == request.auth.token.email
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.role == 'owner'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'spec', 'unit', 'currentStock', 'minStock', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'spec', 'category', 'barcode', 'unit', 'currentStock', 'minStock', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.spec is string
+        && data.spec.size() <= 120
+        && (!('category' in data) || (data.category is string && data.category.size() <= 40))
+        && (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 80))
+        && data.unit is string
+        && data.unit.size() >= 1
+        && data.unit.size() <= 40
+        && isNonNegativeNumber(data.currentStock)
+        && isNonNegativeNumber(data.minStock)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'type', 'itemId', 'itemName', 'itemSpec', 'unit', 'quantity', 'balanceAfter', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'itemId', 'itemName', 'itemSpec', 'unit',
+          'quantity', 'balanceAfter', 'supplier', 'challanNo',
+          'traineeName', 'batch', 'booth', 'note', 'createdAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.type in ['IN', 'OUT']
+        && data.itemId is string
+        && isValidId(data.itemId)
+        && data.itemName is string
+        && data.itemName.size() >= 1
+        && data.itemName.size() <= 120
+        && data.itemSpec is string
+        && data.itemSpec.size() <= 120
+        && data.unit is string
+        && data.unit.size() >= 1
+        && data.unit.size() <= 40
+        && isPositiveNumber(data.quantity)
+        && isNonNegativeNumber(data.balanceAfter)
+        && (!('supplier' in data) || (data.supplier is string && data.supplier.size() <= 120))
+        && (!('challanNo' in data) || (data.challanNo is string && data.challanNo.size() <= 80))
+        && (!('traineeName' in data) || (data.traineeName is string && data.traineeName.size() <= 120))
+        && (!('batch' in data) || (data.batch is string && data.batch.size() <= 80))
+        && (!('booth' in data) || (data.booth is string && data.booth.size() <= 80))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 250))
+        && data.createdAt is timestamp;
+    }
+
+    // PII-isolated private profile
+    match /users/{userId}/private/{profileDocId} {
+      allow get: if isVerifiedOwner(userId)
+        && profileDocId == 'profile'
+        && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && profileDocId == 'profile'
+        && isValidProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && profileDocId == 'profile'
+        && existing().ownerId == request.auth.uid
+        && isValidProfile(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+        && incoming().ownerId == existing().ownerId
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // User-isolated welding store inventory items
+    match /users/{userId}/items/{itemId} {
+      allow get: if isVerifiedOwner(userId)
+        && isValidId(itemId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(itemId)
+        && isValidItem(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(itemId)
+        && existing().ownerId == request.auth.uid
+        && isValidItem(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'spec', 'category', 'barcode', 'unit', 'minStock', 'updatedAt'])
+        );
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(itemId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // User-isolated append-only audit logs
+    match /users/{userId}/logs/{logId} {
+      allow get: if isVerifiedOwner(userId)
+        && isValidId(logId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(logId)
+        && isValidLog(incoming(), userId)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/items/$(incoming().itemId))
+        && getAfter(/databases/$(database)/documents/users/$(userId)/items/$(incoming().itemId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(logId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's private profile isolated under /users/{userId}/private/profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Gmail/Google email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google account.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional Google profile photo URL.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "description": "Account ownership role.",
+          "enum": ["owner"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-login/update timestamp."
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Welding store room stock item belonging strictly to a single authenticated owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the store owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Item name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "spec": {
+          "type": "string",
+          "description": "Size or specification.",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Item category (MIG, TIG, SEFTY, DISK, PLATE, TOOLS).",
+          "maxLength": 40
+        },
+        "barcode": {
+          "type": "string",
+          "description": "Optional product barcode or scan code.",
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "description": "Measurement unit.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "currentStock": {
+          "type": "number",
+          "description": "Current available stock quantity (>= 0)."
+        },
+        "minStock": {
+          "type": "number",
+          "description": "Low-stock alert threshold (>= 0)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "spec",
+        "unit",
+        "currentStock",
+        "minStock",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransactionLog": {
+      "title": "TransactionLog",
+      "description": "Immutable Stock In or Stock Out audit log belonging strictly to a single authenticated owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the store owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Transaction direction.",
+          "enum": ["IN", "OUT"]
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Referenced InventoryItem document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Item name snapshot at transaction time.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "itemSpec": {
+          "type": "string",
+          "description": "Item specification snapshot.",
+          "maxLength": 120
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit snapshot.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Transaction quantity (> 0)."
+        },
+        "balanceAfter": {
+          "type": "number",
+          "description": "Stock balance after transaction (>= 0)."
+        },
+        "supplier": {
+          "type": "string",
+          "description": "Supplier name for Stock In.",
+          "maxLength": 120
+        },
+        "challanNo": {
+          "type": "string",
+          "description": "Challan or invoice number for Stock In.",
+          "maxLength": 80
+        },
+        "traineeName": {
+          "type": "string",
+          "description": "Trainee or receiver name for Stock Out.",
+          "maxLength": 120
+        },
+        "batch": {
+          "type": "string",
+          "description": "Welding batch/trade for Stock Out.",
+          "maxLength": 80
+        },
+        "booth": {
+          "type": "string",
+          "description": "Workshop booth for Stock Out.",
+          "maxLength": 80
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note.",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the transaction."
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "itemId",
+        "itemName",
+        "itemSpec",
+        "unit",
+        "quantity",
+        "balanceAfter",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{profileDocId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private PII-isolated profile document (profileDocId == 'profile') accessible only by the verified owner."
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "User-isolated welding store room inventory items."
+    },
+    "/users/{userId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/TransactionLog" },
+      "description": "User-isolated append-only stock movement audit logs."
+    }
+  }
+}
