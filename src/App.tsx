@@ -360,6 +360,10 @@ export default function App() {
         setAuthError('ব্রাউজার পপআপ ব্লক করেছে। অনুগ্রহ করে পপআপ অনুমতি দিয়ে আবার চেষ্টা করুন।');
       } else if (code === 'auth/network-request-failed') {
         setAuthError('ইন্টারনেট সংযোগ পাওয়া যায়নি। নেটওয়ার্ক পরীক্ষা করে আবার চেষ্টা করুন।');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `ডোমেইনটি (${window.location.hostname}) Firebase Authentication-এর Authorized domains-এ যোগ করা নেই।`
+        );
       } else {
         setAuthError('জিমেইল লগইন সম্পন্ন হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
