@@ -24166,18 +24166,35 @@ function StockTable({ items, searchQuery, onSearchChange, categoryFilter, onCate
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex items-center gap-2",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: () => onStockIn(item),
-							className: "flex-1 min-h-[40px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer",
-							children: "+ জমা"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: () => onStockOut(item),
-							disabled: isOut,
-							className: "flex-1 min-h-[40px] px-3 py-1.5 bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-900 border border-amber-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer",
-							children: "- ইস্যু"
-						})]
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onStockIn(item),
+								className: "flex-1 min-h-[40px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer",
+								children: "+ জমা"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onStockOut(item),
+								disabled: isOut,
+								className: "flex-1 min-h-[40px] px-3 py-1.5 bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-900 border border-amber-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer",
+								children: "- ইস্যু"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onEditItem(item),
+								"aria-label": `${item.name} সম্পাদনা`,
+								className: "min-h-[40px] min-w-[40px] p-2 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center shrink-0",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PenLine, { className: "w-4 h-4" })
+							}),
+							canDelete && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onDeleteItem(item),
+								"aria-label": `${item.name} মুছে ফেলুন`,
+								className: "min-h-[40px] min-w-[40px] p-2 bg-slate-50 hover:bg-red-50 text-slate-500 hover:text-red-700 border border-slate-200 hover:border-red-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center shrink-0",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-4 h-4" })
+							})
+						]
 					})]
 				}, item.id);
 			})
@@ -24376,10 +24393,13 @@ function TransactionModal({ isOpen, mode, items, preselectedItem, onClose, onSub
 	const [error, setError] = (0, import_react.useState)("");
 	const itemPickerRef = (0, import_react.useRef)(null);
 	const itemSearchInputRef = (0, import_react.useRef)(null);
+	const itemsRef = (0, import_react.useRef)(items);
+	itemsRef.current = items;
+	const preselectedItemId = preselectedItem?.id ?? "";
 	(0, import_react.useEffect)(() => {
 		if (!isOpen) return;
 		setActiveMode(mode);
-		setSelectedItemId(preselectedItem?.id ?? items[0]?.id ?? "");
+		setSelectedItemId(preselectedItemId || itemsRef.current[0]?.id || "");
 		setIsItemDropdownOpen(false);
 		setItemSearchQuery("");
 		setQuantity("1");
@@ -24393,7 +24413,14 @@ function TransactionModal({ isOpen, mode, items, preselectedItem, onClose, onSub
 	}, [
 		isOpen,
 		mode,
-		preselectedItem,
+		preselectedItemId
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!isOpen || selectedItemId || items.length === 0) return;
+		setSelectedItemId(items[0].id);
+	}, [
+		isOpen,
+		selectedItemId,
 		items
 	]);
 	(0, import_react.useEffect)(() => {
@@ -52947,7 +52974,12 @@ async function createStoreInvite(user, rawMemberEmail) {
 	if (!ownerEmail) throw new Error("আপনার জিমেইল তথ্য পাওয়া যায়নি।");
 	if (!SIMPLE_EMAIL_REGEX.test(memberEmail) || memberEmail.length > 254) throw new Error("অনুগ্রহ করে একটি সঠিক জিমেইল ঠিকানা লিখুন।");
 	if (memberEmail === ownerEmail.toLowerCase()) throw new Error("নিজের জিমেইল ঠিকানায় আমন্ত্রণ পাঠানো যাবে না।");
-	if ((await getDocs(query(collection(db, "invites"), where("ownerId", "==", user.uid)))).size >= 1) throw new Error("এই স্টোরে ইতিমধ্যে ১ জন সহযোগী যুক্ত বা অপেক্ষমাণ রয়েছে (সর্বোচ্চ ২ জন)।");
+	try {
+		if ((await getDocs(query(collection(db, "invites"), where("ownerId", "==", user.uid)))).size >= 1) throw new Error("এই স্টোরে ইতিমধ্যে ১ জন সহযোগী যুক্ত বা অপেক্ষমাণ রয়েছে (সর্বোচ্চ ২ জন)।");
+	} catch (err) {
+		if (err instanceof Error && err.message.includes("সহযোগী")) throw err;
+		handleFirestoreError(err, OperationType.LIST, "invites");
+	}
 	const inviteId = sanitizeDocId(`inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, "inv");
 	const invitePath = `invites/${inviteId}`;
 	const ownerName = clampStr(user.displayName || ownerEmail.split("@")[0], 120) || "স্টোর মালিক";
@@ -53698,12 +53730,14 @@ function App() {
 	};
 	const handleDeclineOrRevokeInvite = async (invite) => {
 		if (!currentUser) return;
+		const isLeavingSharedStore = invite.ownerId !== currentUser.uid && invite.status === "accepted";
 		setInviteActionLoading(true);
+		if (isLeavingSharedStore) setPreferPersonalStore(true);
 		try {
 			await revokeOrLeaveStoreAccess(invite.id, invite.ownerId, invite.memberUid);
-			if (invite.ownerId !== currentUser.uid) setPreferPersonalStore(false);
 			showToast("success", invite.ownerId === currentUser.uid ? "সহযোগীর অ্যাক্সেস বাতিল করা হয়েছে।" : "যৌথ স্টোর অ্যাক্সেস বাতিল করা হয়েছে।");
 		} catch (err) {
+			if (isLeavingSharedStore) setPreferPersonalStore(false);
 			showToast("error", err instanceof Error ? err.message : "অ্যাক্সেস পরিবর্তন করা যায়নি।");
 		} finally {
 			setInviteActionLoading(false);

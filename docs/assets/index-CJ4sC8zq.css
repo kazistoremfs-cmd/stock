@@ -823,6 +823,10 @@
     min-width: 36px;
   }
 
+  .min-w-\[40px\] {
+    min-width: 40px;
+  }
+
   .min-w-\[180px\] {
     min-width: 180px;
   }
@@ -1775,6 +1779,10 @@
 
     .hover\:border-emerald-400:hover {
       border-color: var(--color-emerald-400);
+    }
+
+    .hover\:border-red-200:hover {
+      border-color: var(--color-red-200);
     }
 
     .hover\:border-slate-400:hover {

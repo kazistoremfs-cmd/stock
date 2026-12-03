@@ -693,11 +693,18 @@ export async function createStoreInvite(user: User, rawMemberEmail: string): Pro
     throw new Error('নিজের জিমেইল ঠিকানায় আমন্ত্রণ পাঠানো যাবে না।');
   }
 
-  const existingSnap = await getDocs(
-    query(collection(db, 'invites'), where('ownerId', '==', user.uid))
-  );
-  if (existingSnap.size >= 1) {
-    throw new Error('এই স্টোরে ইতিমধ্যে ১ জন সহযোগী যুক্ত বা অপেক্ষমাণ রয়েছে (সর্বোচ্চ ২ জন)।');
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, 'invites'), where('ownerId', '==', user.uid))
+    );
+    if (existingSnap.size >= 1) {
+      throw new Error('এই স্টোরে ইতিমধ্যে ১ জন সহযোগী যুক্ত বা অপেক্ষমাণ রয়েছে (সর্বোচ্চ ২ জন)।');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('সহযোগী')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.LIST, 'invites');
   }
 
   const inviteId = sanitizeDocId(`inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'inv');

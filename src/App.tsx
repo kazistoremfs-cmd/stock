@@ -761,12 +761,13 @@ export default function App() {
 
   const handleDeclineOrRevokeInvite = async (invite: StoreInvite) => {
     if (!currentUser) return;
+    const isLeavingSharedStore = invite.ownerId !== currentUser.uid && invite.status === 'accepted';
     setInviteActionLoading(true);
+    if (isLeavingSharedStore) {
+      setPreferPersonalStore(true);
+    }
     try {
       await revokeOrLeaveStoreAccess(invite.id, invite.ownerId, invite.memberUid);
-      if (invite.ownerId !== currentUser.uid) {
-        setPreferPersonalStore(false);
-      }
       showToast(
         'success',
         invite.ownerId === currentUser.uid
@@ -774,6 +775,9 @@ export default function App() {
           : 'যৌথ স্টোর অ্যাক্সেস বাতিল করা হয়েছে।'
       );
     } catch (err) {
+      if (isLeavingSharedStore) {
+        setPreferPersonalStore(false);
+      }
       showToast('error', err instanceof Error ? err.message : 'অ্যাক্সেস পরিবর্তন করা যায়নি।');
     } finally {
       setInviteActionLoading(false);

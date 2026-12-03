@@ -45,11 +45,15 @@ export function TransactionModal({
 
   const itemPickerRef = useRef<HTMLDivElement | null>(null);
   const itemSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const preselectedItemId = preselectedItem?.id ?? '';
 
   useEffect(() => {
     if (!isOpen) return;
     setActiveMode(mode);
-    setSelectedItemId(preselectedItem?.id ?? items[0]?.id ?? '');
+    setSelectedItemId(preselectedItemId || itemsRef.current[0]?.id || '');
     setIsItemDropdownOpen(false);
     setItemSearchQuery('');
     setQuantity('1');
@@ -60,7 +64,12 @@ export function TransactionModal({
     setBooth('');
     setNote('');
     setError('');
-  }, [isOpen, mode, preselectedItem, items]);
+  }, [isOpen, mode, preselectedItemId]);
+
+  useEffect(() => {
+    if (!isOpen || selectedItemId || items.length === 0) return;
+    setSelectedItemId(items[0].id);
+  }, [isOpen, selectedItemId, items]);
 
   useEffect(() => {
     if (!isItemDropdownOpen) return;
