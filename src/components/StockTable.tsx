@@ -16,6 +16,7 @@ interface StockTableProps {
   onStockOut: (item: InventoryItem) => void;
   onEditItem: (item: InventoryItem) => void;
   onDeleteItem: (item: InventoryItem) => void;
+  canDelete?: boolean;
   onOpenAddItem: () => void;
   onClearFilters: () => void;
 }
@@ -34,6 +35,7 @@ export function StockTable({
   onStockOut,
   onEditItem,
   onDeleteItem,
+  canDelete = true,
   onOpenAddItem,
   onClearFilters,
 }: StockTableProps) {
@@ -217,14 +219,16 @@ export function StockTable({
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteItem(item)}
-                            aria-label={`${item.name} মুছে ফেলুন`}
-                            className="min-h-[32px] min-w-[32px] p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer flex items-center justify-center"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteItem(item)}
+                              aria-label={`${item.name} মুছে ফেলুন`}
+                              className="min-h-[32px] min-w-[32px] p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

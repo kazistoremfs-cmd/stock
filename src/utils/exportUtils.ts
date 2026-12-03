@@ -80,6 +80,7 @@ export function exportLogsCsv(logs: TransactionLog[]) {
     'Batch / Process',
     'Booth',
     'Note',
+    'Performed By',
   ];
 
   const rows = logs.map((log) =>
@@ -98,6 +99,7 @@ export function exportLogsCsv(logs: TransactionLog[]) {
       log.batch || '',
       log.booth || '',
       log.note || '',
+      log.performedBy || '',
     ]
       .map(escapeCsvCell)
       .join(',')
@@ -200,6 +202,7 @@ export function parseJsonBackup(rawText: string): { items: InventoryItem[]; logs
       batch: clampText(log.batch, 80),
       booth: clampText(log.booth, 80),
       note: clampText(log.note, 250),
+      performedBy: clampText(log.performedBy, 120) || undefined,
     };
   });
 

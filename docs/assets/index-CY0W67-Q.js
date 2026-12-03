@@ -21748,6 +21748,64 @@ var Upload = createLucideIcon("upload", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var UserPlus = createLucideIcon("user-plus", [
+	["path", {
+		d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+		key: "1yyitq"
+	}],
+	["circle", {
+		cx: "9",
+		cy: "7",
+		r: "4",
+		key: "nufk8"
+	}],
+	["line", {
+		x1: "19",
+		x2: "19",
+		y1: "8",
+		y2: "14",
+		key: "1bvyxn"
+	}],
+	["line", {
+		x1: "22",
+		x2: "16",
+		y1: "11",
+		y2: "11",
+		key: "1shjgl"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Users = createLucideIcon("users", [
+	["path", {
+		d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+		key: "1yyitq"
+	}],
+	["path", {
+		d: "M16 3.128a4 4 0 0 1 0 7.744",
+		key: "16gr8j"
+	}],
+	["path", {
+		d: "M22 21v-2a4 4 0 0 0-3-3.87",
+		key: "kshegd"
+	}],
+	["circle", {
+		cx: "9",
+		cy: "7",
+		r: "4",
+		key: "nufk8"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var X$1 = createLucideIcon("x", [["path", {
 	d: "M18 6 6 18",
 	key: "1bl5f8"
@@ -22420,7 +22478,8 @@ function HistoryTable({ logs, typeFilter, onTypeFilterChange, dateFrom, dateTo, 
 				log.traineeName,
 				log.batch,
 				log.booth,
-				log.note
+				log.note,
+				log.performedBy
 			].filter(Boolean).join(" ").toLowerCase().includes(q);
 		});
 	}, [
@@ -22635,9 +22694,12 @@ function HistoryTable({ logs, typeFilter, onTypeFilterChange, dateFrom, dateTo, 
 										]
 									})
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("td", {
 									className: "py-2.5 px-4 text-xs text-slate-600",
-									children: meta || "—"
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: meta || "—" }), log.performedBy && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "text-[11px] text-slate-400 mt-0.5",
+										children: ["দ্বারা: ", log.performedBy]
+									})]
 								})
 							]
 						}, log.id);
@@ -22695,6 +22757,10 @@ function HistoryTable({ logs, typeFilter, onTypeFilterChange, dateFrom, dateTo, 
 						meta && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-xs text-slate-500",
 							children: meta
+						}),
+						log.performedBy && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "text-[11px] text-slate-400",
+							children: ["দ্বারা: ", log.performedBy]
 						})
 					]
 				}, log.id);
@@ -23206,9 +23272,11 @@ async function pushToSheets(webAppUrl, items, logs) {
 	return data;
 }
 // src/components/SettingsModal.tsx
-function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, onSaveWebAppUrl, onPushToSheets, onPullFromSheets, onExportStockCsv, onExportLogsCsv, onBackupJson, onRestoreJson, onClearAllData, userEmail, userName, onSignOut }) {
+function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, onSaveWebAppUrl, onPushToSheets, onPullFromSheets, onExportStockCsv, onExportLogsCsv, onBackupJson, onRestoreJson, onClearAllData, userEmail, userName, onSignOut, isStoreOwner, activeSharedInvite, ownedInvite, storeMember, hasAvailableSharedStore, isUsingPersonalStore, teamRulesUnavailable = false, onInviteMember, onRevokeOrLeave, onToggleStoreMode }) {
 	const [activeSubTab, setActiveSubTab] = (0, import_react.useState)("sync");
 	const [urlInput, setUrlInput] = (0, import_react.useState)(webAppUrl);
+	const [inviteEmailInput, setInviteEmailInput] = (0, import_react.useState)("");
+	const [teamLoading, setTeamLoading] = (0, import_react.useState)(false);
 	const [testLoading, setTestLoading] = (0, import_react.useState)(false);
 	const [statusFeedback, setStatusFeedback] = (0, import_react.useState)(null);
 	const [copiedCode, setCopiedCode] = (0, import_react.useState)(false);
@@ -23217,6 +23285,7 @@ function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, o
 	(0, import_react.useEffect)(() => {
 		if (isOpen) {
 			setUrlInput(webAppUrl);
+			setInviteEmailInput("");
 			setStatusFeedback(null);
 			setConfirmReset(false);
 		}
@@ -23346,6 +23415,47 @@ function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, o
 			});
 		}
 	};
+	const handleInviteSubmit = async (e) => {
+		e.preventDefault();
+		if (!inviteEmailInput.trim()) return;
+		setTeamLoading(true);
+		setStatusFeedback(null);
+		try {
+			await onInviteMember(inviteEmailInput.trim());
+			setInviteEmailInput("");
+			setStatusFeedback({
+				type: "success",
+				message: "সহযোগীর জিমেইলে আমন্ত্রণ পাঠানো হয়েছে। তিনি লগইন করে \"যোগ দিন\" চাপলেই স্টোর দেখতে পাবেন।"
+			});
+		} catch (err) {
+			const rawMsg = err instanceof Error ? err.message : "";
+			const friendlyMsg = rawMsg.includes("Missing or insufficient permissions") ? "নতুন firestore.rules আপনার Firebase Console-এ Publish না করা পর্যন্ত আমন্ত্রণ পাঠানো যাবে না।" : rawMsg || "আমন্ত্রণ পাঠানো যায়নি।";
+			setStatusFeedback({
+				type: "error",
+				message: friendlyMsg
+			});
+		} finally {
+			setTeamLoading(false);
+		}
+	};
+	const handleRevokeOrLeaveClick = async (invite) => {
+		setTeamLoading(true);
+		setStatusFeedback(null);
+		try {
+			await onRevokeOrLeave(invite);
+			setStatusFeedback({
+				type: "info",
+				message: isStoreOwner ? "সহযোগীর অ্যাক্সেস বাতিল করা হয়েছে।" : "যৌথ স্টোর থেকে সফলভাবে বেরিয়ে এসেছেন।"
+			});
+		} catch (err) {
+			setStatusFeedback({
+				type: "error",
+				message: err instanceof Error ? err.message : "অ্যাক্সেস পরিবর্তন করা যায়নি।"
+			});
+		} finally {
+			setTeamLoading(false);
+		}
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4",
 		role: "dialog",
@@ -23420,6 +23530,142 @@ function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, o
 							})]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "p-4 bg-amber-50/60 border border-amber-200 rounded-xl space-y-3",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "flex items-start justify-between gap-3",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-0.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-1.5 text-sm font-bold text-slate-900",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, { className: "w-4 h-4 text-amber-700 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "২ জনে পরিচালনা (সহযোগী অ্যাক্সেস)" })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-xs text-slate-600",
+											children: "একই স্টোর রুম সর্বোচ্চ ২ জন (মালিক + ১ জন সহযোগী) নিজ নিজ জিমেইল দিয়ে লাইভ পরিচালনা করতে পারবেন।"
+										})]
+									})
+								}),
+								teamRulesUnavailable && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "p-3 bg-white border border-amber-300 rounded-lg text-xs text-amber-900 leading-relaxed",
+									children: [
+										"২ জনে পরিচালনার ফিচারটি সক্রিয় করতে আপনার Firebase Console-এর",
+										" ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Firestore → Security" }),
+										" ট্যাবে নতুন ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "firestore.rules" }),
+										" ",
+										"পেস্ট করে ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Publish" }),
+										" করুন। ততক্ষণ আপনার ব্যক্তিগত স্টোর স্বাভাবিকভাবেই কাজ করবে।"
+									]
+								}),
+								!isStoreOwner && activeSharedInvite ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "p-3 bg-white border border-amber-200 rounded-lg space-y-2.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "text-xs text-slate-700 space-y-0.5",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+												className: "font-semibold text-slate-900",
+												children: ["বর্তমান যৌথ স্টোর: ", activeSharedInvite.ownerName || activeSharedInvite.ownerEmail]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "text-slate-500 font-tech",
+												children: activeSharedInvite.ownerEmail
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "text-[11px] text-slate-500 pt-0.5",
+												children: "সহযোগী হিসেবে আপনি স্টক দেখা, নতুন আইটেম যোগ, এডিট এবং জমা/ইস্যু করতে পারবেন।"
+											})
+										]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex flex-wrap items-center gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => {
+												onToggleStoreMode(true);
+												onClose();
+											},
+											className: "min-h-[36px] px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer",
+											children: "নিজের স্টোরে ফিরুন"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											disabled: teamLoading,
+											onClick: () => void handleRevokeOrLeaveClick(activeSharedInvite),
+											className: "min-h-[36px] px-3 py-1.5 bg-white hover:bg-red-50 disabled:opacity-50 text-red-700 border border-red-200 text-xs font-semibold rounded-lg cursor-pointer",
+											children: "সহযোগিতা ত্যাগ করুন"
+										})]
+									})]
+								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "space-y-2.5",
+									children: [hasAvailableSharedStore && isUsingPersonalStore && activeSharedInvite && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "p-3 bg-white border border-slate-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "text-xs text-slate-700",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "font-semibold text-slate-900",
+												children: "যৌথ স্টোর যুক্ত আছে: "
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: activeSharedInvite.ownerName || activeSharedInvite.ownerEmail })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => {
+												onToggleStoreMode(false);
+												onClose();
+											},
+											className: "min-h-[34px] px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer",
+											children: "যৌথ স্টোরে যান"
+										})]
+									}), ownedInvite ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "p-3 bg-white border border-slate-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "min-w-0 space-y-0.5",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-center gap-2 flex-wrap",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														className: "text-xs font-bold text-slate-900 font-tech truncate",
+														children: ownedInvite.memberEmail
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														className: `px-2 py-0.5 text-[11px] font-semibold rounded ${ownedInvite.status === "accepted" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`,
+														children: ownedInvite.status === "accepted" ? "সক্রিয় সহযোগী" : "অপেক্ষমাণ"
+													})]
+												}),
+												storeMember?.displayName && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-xs text-slate-600",
+													children: storeMember.displayName
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-[11px] text-slate-500",
+													children: ownedInvite.status === "accepted" ? "তিনি এখন আপনার স্টোরে জমা ও ইস্যু করতে পারছেন।" : "তিনি এই জিমেইল দিয়ে অ্যাপে লগইন করে \"যোগ দিন\" চাপলেই যুক্ত হবেন।"
+												})
+											]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											disabled: teamLoading,
+											onClick: () => void handleRevokeOrLeaveClick(ownedInvite),
+											className: "min-h-[36px] px-3 py-1.5 bg-white hover:bg-red-50 disabled:opacity-50 text-red-700 border border-red-200 text-xs font-semibold rounded-lg shrink-0 cursor-pointer",
+											children: "অ্যাক্সেস বাতিল"
+										})]
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+										onSubmit: handleInviteSubmit,
+										className: "flex flex-col sm:flex-row gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "email",
+											required: true,
+											value: inviteEmailInput,
+											onChange: (e) => setInviteEmailInput(e.target.value),
+											placeholder: "সহযোগীর Gmail লিখুন (যেমন: partner@gmail.com)",
+											className: "flex-1 min-h-[40px] px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm font-tech text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-amber-600"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "submit",
+											disabled: teamLoading || !inviteEmailInput.trim(),
+											className: "min-h-[40px] px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 shrink-0 cursor-pointer",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserPlus, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "অ্যাক্সেস দিন" })]
+										})]
+									})]
+								})
+							]
+						}),
+						isStoreOwner && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "space-y-3",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -23504,24 +23750,22 @@ function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, o
 										className: "min-h-[44px] px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 flex items-center justify-center gap-2 cursor-pointer",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileJson, { className: "w-4 h-4 text-slate-700" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ব্যাকআপ ডাউনলোড (JSON)" })]
 									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									isStoreOwner && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => fileInputRef.current?.click(),
 										className: "min-h-[44px] px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 flex items-center justify-center gap-2 cursor-pointer",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "w-4 h-4 text-slate-700" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ব্যাকআপ রিস্টোর (JSON)" })]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 										ref: fileInputRef,
 										type: "file",
 										accept: "application/json,.json",
 										onChange: handleFileChange,
 										className: "hidden"
-									})
+									})] })
 								]
 							})]
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("hr", { className: "border-slate-200" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						isStoreOwner && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("hr", { className: "border-slate-200" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 								className: "text-sm font-semibold text-slate-900",
@@ -23563,7 +23807,7 @@ function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, o
 									children: "বাতিল"
 								})]
 							})]
-						})
+						})] })
 					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "space-y-4",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -23651,7 +23895,7 @@ function SettingsModal({ isOpen, onClose, webAppUrl, syncStatus, lastSyncedAt, o
 	});
 }
 // src/components/StockTable.tsx
-function StockTable({ items, searchQuery, onSearchChange, categoryFilter, onCategoryFilterChange, lowStockOnly, lowStockCount, onToggleLowStockOnly, onOpenOrderList, onStockIn, onStockOut, onEditItem, onDeleteItem, onOpenAddItem, onClearFilters }) {
+function StockTable({ items, searchQuery, onSearchChange, categoryFilter, onCategoryFilterChange, lowStockOnly, lowStockCount, onToggleLowStockOnly, onOpenOrderList, onStockIn, onStockOut, onEditItem, onDeleteItem, canDelete = true, onOpenAddItem, onClearFilters }) {
 	const hasActiveFilters = searchQuery.trim() !== "" || categoryFilter !== "ALL" || lowStockOnly;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		"aria-label": "বর্তমান স্টকের তালিকা",
@@ -23842,7 +24086,7 @@ function StockTable({ items, searchQuery, onSearchChange, categoryFilter, onCate
 												className: "min-h-[32px] min-w-[32px] p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer flex items-center justify-center",
 												children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PenLine, { className: "w-3.5 h-3.5" })
 											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											canDelete && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 												type: "button",
 												onClick: () => onDeleteItem(item),
 												"aria-label": `${item.name} মুছে ফেলুন`,
@@ -52279,12 +52523,14 @@ function buildLogWriteData(userId, log) {
 	const batch = clampStr(log.batch, 80);
 	const booth = clampStr(log.booth, 80);
 	const note = clampStr(log.note, 250);
+	const performedBy = clampStr(log.performedBy, 120);
 	if (supplier) payload.supplier = supplier;
 	if (challanNo) payload.challanNo = challanNo;
 	if (traineeName) payload.traineeName = traineeName;
 	if (batch) payload.batch = batch;
 	if (booth) payload.booth = booth;
 	if (note) payload.note = note;
+	if (performedBy) payload.performedBy = performedBy;
 	return payload;
 }
 async function ensureUserProfile(user) {
@@ -52411,7 +52657,8 @@ function subscribeToStoreData(userId, onItems, onLogs, onError) {
 				traineeName: typeof data.traineeName === "string" ? data.traineeName : void 0,
 				batch: typeof data.batch === "string" ? data.batch : void 0,
 				booth: typeof data.booth === "string" ? data.booth : void 0,
-				note: typeof data.note === "string" ? data.note : void 0
+				note: typeof data.note === "string" ? data.note : void 0,
+				performedBy: typeof data.performedBy === "string" ? data.performedBy : void 0
 			};
 		});
 		parsed.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -52482,7 +52729,8 @@ async function saveInventoryItem(userId, data) {
 			quantity: cleanInitialStock,
 			balanceAfter: cleanInitialStock,
 			supplier: "প্রাথমিক মজুদ",
-			note: "নতুন আইটেম যোগ"
+			note: "নতুন আইটেম যোগ",
+			performedBy: data.performedBy
 		}));
 	}
 	try {
@@ -52536,7 +52784,8 @@ async function recordStockTransaction(userId, payload) {
 				traineeName: payload.traineeName,
 				batch: payload.batch,
 				booth: payload.booth,
-				note: payload.note
+				note: payload.note,
+				performedBy: payload.performedBy
 			}));
 			return {
 				itemName,
@@ -52624,6 +52873,144 @@ async function replaceAllStoreData(userId, existingItems, existingLogs, nextItem
 		handleFirestoreError(err, OperationType.WRITE, basePath);
 	}
 }
+function parseInviteDoc(id, data) {
+	return {
+		id,
+		ownerId: typeof data.ownerId === "string" ? data.ownerId : "",
+		ownerEmail: typeof data.ownerEmail === "string" ? data.ownerEmail : "",
+		ownerName: typeof data.ownerName === "string" ? data.ownerName : "",
+		memberEmail: typeof data.memberEmail === "string" ? data.memberEmail : "",
+		status: data.status === "accepted" ? "accepted" : "pending",
+		memberUid: typeof data.memberUid === "string" ? data.memberUid : void 0,
+		createdAt: toIsoString(data.createdAt),
+		updatedAt: toIsoString(data.updatedAt)
+	};
+}
+function subscribeToTeamAccess(userId, userEmail, onOwnedInvites, onReceivedInvites, onMembers, onError) {
+	const cleanEmail = userEmail.trim().toLowerCase();
+	const ownedInvitesQuery = query(collection(db, "invites"), where("ownerId", "==", userId));
+	const receivedInvitesQuery = query(collection(db, "invites"), where("memberEmail", "==", cleanEmail));
+	const membersQuery = query(collection(db, "users", userId, "members"), where("ownerId", "==", userId));
+	const unsubOwned = onSnapshot(ownedInvitesQuery, (snapshot) => {
+		const list = snapshot.docs.map((d) => parseInviteDoc(d.id, d.data()));
+		list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		onOwnedInvites(list);
+	}, (err) => {
+		try {
+			handleFirestoreError(err, OperationType.LIST, "invites");
+		} catch (wrapped) {
+			onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+		}
+	});
+	const unsubReceived = onSnapshot(receivedInvitesQuery, (snapshot) => {
+		const list = snapshot.docs.map((d) => parseInviteDoc(d.id, d.data()));
+		list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		onReceivedInvites(list);
+	}, (err) => {
+		try {
+			handleFirestoreError(err, OperationType.LIST, "invites");
+		} catch (wrapped) {
+			onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+		}
+	});
+	const unsubMembers = onSnapshot(membersQuery, (snapshot) => {
+		onMembers(snapshot.docs.map((d) => {
+			const data = d.data();
+			return {
+				id: d.id,
+				ownerId: typeof data.ownerId === "string" ? data.ownerId : userId,
+				memberUid: typeof data.memberUid === "string" ? data.memberUid : d.id,
+				memberEmail: typeof data.memberEmail === "string" ? data.memberEmail : "",
+				displayName: typeof data.displayName === "string" ? data.displayName : "",
+				inviteId: typeof data.inviteId === "string" ? data.inviteId : "",
+				role: "manager",
+				createdAt: toIsoString(data.createdAt)
+			};
+		}));
+	}, (err) => {
+		try {
+			handleFirestoreError(err, OperationType.LIST, `users/${userId}/members`);
+		} catch (wrapped) {
+			onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+		}
+	});
+	return () => {
+		unsubOwned();
+		unsubReceived();
+		unsubMembers();
+	};
+}
+var SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+async function createStoreInvite(user, rawMemberEmail) {
+	const ownerEmail = (user.email ?? "").trim();
+	const memberEmail = rawMemberEmail.trim().toLowerCase();
+	if (!ownerEmail) throw new Error("আপনার জিমেইল তথ্য পাওয়া যায়নি।");
+	if (!SIMPLE_EMAIL_REGEX.test(memberEmail) || memberEmail.length > 254) throw new Error("অনুগ্রহ করে একটি সঠিক জিমেইল ঠিকানা লিখুন।");
+	if (memberEmail === ownerEmail.toLowerCase()) throw new Error("নিজের জিমেইল ঠিকানায় আমন্ত্রণ পাঠানো যাবে না।");
+	if ((await getDocs(query(collection(db, "invites"), where("ownerId", "==", user.uid)))).size >= 1) throw new Error("এই স্টোরে ইতিমধ্যে ১ জন সহযোগী যুক্ত বা অপেক্ষমাণ রয়েছে (সর্বোচ্চ ২ জন)।");
+	const inviteId = sanitizeDocId(`inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, "inv");
+	const invitePath = `invites/${inviteId}`;
+	const ownerName = clampStr(user.displayName || ownerEmail.split("@")[0], 120) || "স্টোর মালিক";
+	try {
+		await setDoc(doc(db, "invites", inviteId), {
+			ownerId: user.uid,
+			ownerEmail: clampStr(ownerEmail, 254),
+			ownerName,
+			memberEmail,
+			status: "pending",
+			createdAt: serverTimestamp(),
+			updatedAt: serverTimestamp()
+		});
+	} catch (err) {
+		handleFirestoreError(err, OperationType.CREATE, invitePath);
+	}
+}
+async function acceptStoreInvite(user, invite) {
+	const userEmail = (user.email ?? "").trim().toLowerCase();
+	if (!user.uid || !userEmail || userEmail !== invite.memberEmail.toLowerCase()) throw new Error("এই আমন্ত্রণটি আপনার বর্তমান জিমেইল অ্যাকাউন্টের জন্য নয়।");
+	if (invite.ownerId === user.uid) throw new Error("নিজের স্টোরে সহযোগী হিসেবে যোগ দেওয়া যাবে না।");
+	const safeInviteId = sanitizeDocId(invite.id, "inv");
+	const inviteRef = doc(db, "invites", safeInviteId);
+	const memberRef = doc(db, "users", invite.ownerId, "members", user.uid);
+	const displayName = clampStr(user.displayName || userEmail.split("@")[0], 120) || "সহযোগী";
+	const batch = writeBatch(db);
+	batch.update(inviteRef, {
+		status: "accepted",
+		memberUid: user.uid,
+		updatedAt: serverTimestamp()
+	});
+	batch.set(memberRef, {
+		ownerId: invite.ownerId,
+		memberUid: user.uid,
+		memberEmail: userEmail,
+		displayName,
+		inviteId: safeInviteId,
+		role: "manager",
+		createdAt: serverTimestamp(),
+		updatedAt: serverTimestamp()
+	});
+	try {
+		await batch.commit();
+	} catch (err) {
+		handleFirestoreError(err, OperationType.WRITE, `invites/${safeInviteId}`);
+	}
+}
+async function revokeOrLeaveStoreAccess(inviteId, ownerId, memberUid) {
+	const safeInviteId = sanitizeDocId(inviteId, "inv");
+	const inviteRef = doc(db, "invites", safeInviteId);
+	try {
+		const batch = writeBatch(db);
+		if (memberUid) {
+			const memberRef = doc(db, "users", ownerId, "members", sanitizeDocId(memberUid, "member"));
+			const memberSnap = await getDoc(memberRef).catch(() => null);
+			if (memberSnap && memberSnap.exists()) batch.delete(memberRef);
+		}
+		batch.delete(inviteRef);
+		await batch.commit();
+	} catch (err) {
+		handleFirestoreError(err, OperationType.DELETE, `invites/${safeInviteId}`);
+	}
+}
 // src/utils/exportUtils.ts
 function escapeCsvCell(value) {
 	let str = value === void 0 || value === null ? "" : String(value);
@@ -52690,7 +53077,8 @@ function exportLogsCsv(logs) {
 		"Trainee Name",
 		"Batch / Process",
 		"Booth",
-		"Note"
+		"Note",
+		"Performed By"
 	];
 	const rows = logs.map((log) => [
 		log.id,
@@ -52706,7 +53094,8 @@ function exportLogsCsv(logs) {
 		log.traineeName || "",
 		log.batch || "",
 		log.booth || "",
-		log.note || ""
+		log.note || "",
+		log.performedBy || ""
 	].map(escapeCsvCell).join(","));
 	downloadFile("﻿" + [headers.join(","), ...rows].join("\r\n"), `weldstore-logs-${todayStamp()}.csv`, "text/csv;charset=utf-8;");
 }
@@ -52774,7 +53163,8 @@ function parseJsonBackup(rawText) {
 				traineeName: clampText(log.traineeName, 120),
 				batch: clampText(log.batch, 80),
 				booth: clampText(log.booth, 80),
-				note: clampText(log.note, 250)
+				note: clampText(log.note, 250),
+				performedBy: clampText(log.performedBy, 120) || void 0
 			};
 		})
 	};
@@ -52855,6 +53245,12 @@ function App() {
 	const [webAppUrl, setWebAppUrl] = (0, import_react.useState)("");
 	const [lastSyncedAt, setLastSyncedAt] = (0, import_react.useState)(null);
 	const [syncStatus, setSyncStatus] = (0, import_react.useState)(SyncStatus.CONNECTED);
+	const [ownedInvites, setOwnedInvites] = (0, import_react.useState)([]);
+	const [receivedInvites, setReceivedInvites] = (0, import_react.useState)([]);
+	const [storeMembers, setStoreMembers] = (0, import_react.useState)([]);
+	const [preferPersonalStore, setPreferPersonalStore] = (0, import_react.useState)(false);
+	const [inviteActionLoading, setInviteActionLoading] = (0, import_react.useState)(false);
+	const [teamRulesUnavailable, setTeamRulesUnavailable] = (0, import_react.useState)(false);
 	const [activeTab, setActiveTab] = (0, import_react.useState)("stock");
 	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
 	const [categoryFilter, setCategoryFilter] = (0, import_react.useState)("ALL");
@@ -52891,6 +53287,11 @@ function App() {
 				setCurrentUser(null);
 				setItems([]);
 				setLogs([]);
+				setOwnedInvites([]);
+				setReceivedInvites([]);
+				setStoreMembers([]);
+				setPreferPersonalStore(false);
+				setTeamRulesUnavailable(false);
 				setWebAppUrl("");
 				setLastSyncedAt(null);
 				setAuthReady(true);
@@ -52902,6 +53303,11 @@ function App() {
 				setCurrentUser(null);
 				setItems([]);
 				setLogs([]);
+				setOwnedInvites([]);
+				setReceivedInvites([]);
+				setStoreMembers([]);
+				setPreferPersonalStore(false);
+				setTeamRulesUnavailable(false);
 				setWebAppUrl("");
 				setLastSyncedAt(null);
 				setAuthError("শুধুমাত্র যাচাইকৃত জিমেইল (Google) অ্যাকাউন্টেই প্রবেশাধিকার রয়েছে।");
@@ -52957,31 +53363,47 @@ function App() {
 			for (const evt of events) window.removeEventListener(evt, resetInactivityTimer);
 		};
 	}, [authReady, currentUser]);
+	const pendingInvite = (0, import_react.useMemo)(() => receivedInvites.find((inv) => inv.status === "pending") ?? null, [receivedInvites]);
+	const acceptedSharedInvite = (0, import_react.useMemo)(() => receivedInvites.find((inv) => inv.status === "accepted") ?? null, [receivedInvites]);
+	const storeOwnerId = (0, import_react.useMemo)(() => {
+		if (!currentUser) return "";
+		if (preferPersonalStore || !acceptedSharedInvite) return currentUser.uid;
+		return acceptedSharedInvite.ownerId;
+	}, [
+		currentUser,
+		preferPersonalStore,
+		acceptedSharedInvite
+	]);
+	const isStoreOwner = !currentUser || storeOwnerId === currentUser.uid;
+	const ownedInvite = ownedInvites[0] ?? null;
+	const activeStoreMember = storeMembers[0] ?? null;
 	(0, import_react.useEffect)(() => {
 		if (!authReady || !currentUser || !currentUser.emailVerified) return;
 		let active = true;
-		let unsubscribeStore = null;
-		setSyncStatus(SyncStatus.SYNCING);
+		let unsubscribeTeam = null;
 		ensureUserProfile(currentUser).then(async ({ isNewAccount }) => {
 			if (!active) return;
 			clearLegacySeedStorage();
 			if (!isNewAccount) await purgeLegacySampleRecords(currentUser.uid);
 			if (!active) return;
-			unsubscribeStore = subscribeToStoreData(currentUser.uid, (nextItems) => {
+			unsubscribeTeam = subscribeToTeamAccess(currentUser.uid, currentUser.email || "", (invites) => {
 				if (!active) return;
-				setItems(nextItems);
-				try {
-					localStorage.setItem(getUserItemsKey(currentUser.uid), JSON.stringify(nextItems));
-				} catch {}
-				setSyncStatus(SyncStatus.CONNECTED);
-			}, (nextLogs) => {
+				setTeamRulesUnavailable(false);
+				setOwnedInvites(invites);
+			}, (invites) => {
 				if (!active) return;
-				setLogs(nextLogs);
-				try {
-					localStorage.setItem(getUserLogsKey(currentUser.uid), JSON.stringify(nextLogs));
-				} catch {}
+				setTeamRulesUnavailable(false);
+				setReceivedInvites(invites);
+			}, (members) => {
+				if (!active) return;
+				setTeamRulesUnavailable(false);
+				setStoreMembers(members);
 			}, (err) => {
 				if (!active) return;
+				if (err.message.includes("Missing or insufficient permissions")) {
+					setTeamRulesUnavailable(true);
+					return;
+				}
 				setFatalError(err);
 			});
 		}).catch((err) => {
@@ -52990,9 +53412,47 @@ function App() {
 		});
 		return () => {
 			active = false;
-			if (unsubscribeStore) unsubscribeStore();
+			if (unsubscribeTeam) unsubscribeTeam();
 		};
 	}, [authReady, currentUser]);
+	(0, import_react.useEffect)(() => {
+		if (!authReady || !currentUser || !currentUser.emailVerified || !storeOwnerId) return;
+		let active = true;
+		setSyncStatus(SyncStatus.SYNCING);
+		setItems(loadCachedUserItems(storeOwnerId));
+		setLogs(loadCachedUserLogs(storeOwnerId));
+		const unsubscribeStore = subscribeToStoreData(storeOwnerId, (nextItems) => {
+			if (!active) return;
+			setItems(nextItems);
+			try {
+				localStorage.setItem(getUserItemsKey(storeOwnerId), JSON.stringify(nextItems));
+			} catch {}
+			setSyncStatus(SyncStatus.CONNECTED);
+		}, (nextLogs) => {
+			if (!active) return;
+			setLogs(nextLogs);
+			try {
+				localStorage.setItem(getUserLogsKey(storeOwnerId), JSON.stringify(nextLogs));
+			} catch {}
+		}, (err) => {
+			if (!active) return;
+			if (storeOwnerId !== currentUser.uid && err.message.includes("Missing or insufficient permissions")) {
+				setPreferPersonalStore(true);
+				showToast("error", "যৌথ স্টোরের অ্যাক্সেস বাতিল হয়েছে। নিজের স্টোরে ফিরে আসা হয়েছে।");
+				return;
+			}
+			setFatalError(err);
+		});
+		return () => {
+			active = false;
+			unsubscribeStore();
+		};
+	}, [
+		authReady,
+		currentUser,
+		storeOwnerId,
+		showToast
+	]);
 	const handleGoogleSignIn = async () => {
 		setAuthLoading(true);
 		setAuthError(null);
@@ -53047,7 +53507,7 @@ function App() {
 		}
 	}, []);
 	const syncPush = (0, import_react.useCallback)(async (nextItems, nextLogs, silent = false) => {
-		if (!webAppUrl || !currentUser) return;
+		if (!webAppUrl || !currentUser || !isStoreOwner) return;
 		setSyncStatus(SyncStatus.SYNCING);
 		try {
 			const timestamp = (await pushToSheets(webAppUrl, nextItems, nextLogs)).serverTime || (/* @__PURE__ */ new Date()).toISOString();
@@ -53064,10 +53524,11 @@ function App() {
 	}, [
 		webAppUrl,
 		currentUser,
+		isStoreOwner,
 		showToast
 	]);
 	const syncPull = (0, import_react.useCallback)(async () => {
-		if (!webAppUrl || !currentUser) return;
+		if (!webAppUrl || !currentUser || !isStoreOwner) return;
 		await verifyRecentSession(currentUser);
 		setSyncStatus(SyncStatus.SYNCING);
 		try {
@@ -53084,6 +53545,7 @@ function App() {
 	}, [
 		webAppUrl,
 		currentUser,
+		isStoreOwner,
 		items,
 		logs,
 		verifyRecentSession
@@ -53129,10 +53591,14 @@ function App() {
 		categoryFilter,
 		lowStockOnly
 	]);
+	const actorLabel = currentUser?.displayName || currentUser?.email || void 0;
 	const handleSaveItem = async (data) => {
-		if (!currentUser) return;
+		if (!currentUser || !storeOwnerId) return;
 		try {
-			await saveInventoryItem(currentUser.uid, data);
+			await saveInventoryItem(storeOwnerId, {
+				...data,
+				performedBy: actorLabel
+			});
 			setIsAddItemOpen(false);
 			setEditingItem(null);
 			setPendingBarcode("");
@@ -53142,9 +53608,9 @@ function App() {
 		}
 	};
 	const handleConfirmDelete = async (target) => {
-		if (!currentUser) return;
+		if (!currentUser || !isStoreOwner) return;
 		try {
-			await deleteInventoryItem(currentUser.uid, target.id);
+			await deleteInventoryItem(storeOwnerId, target.id);
 			setDeletingItem(null);
 			showToast("success", `"${target.name}" মুছে ফেলা হয়েছে।`);
 		} catch (err) {
@@ -53152,9 +53618,12 @@ function App() {
 		}
 	};
 	const handleTransactionSubmit = async (payload) => {
-		if (!currentUser) return;
+		if (!currentUser || !storeOwnerId) return;
 		try {
-			const res = await recordStockTransaction(currentUser.uid, payload);
+			const res = await recordStockTransaction(storeOwnerId, {
+				...payload,
+				performedBy: actorLabel
+			});
 			setTransactionModal((prev) => ({
 				...prev,
 				isOpen: false
@@ -53184,7 +53653,7 @@ function App() {
 		} catch {}
 	};
 	const handleRestoreJson = async (fileText) => {
-		if (!currentUser) return;
+		if (!currentUser || !isStoreOwner) return;
 		try {
 			const parsed = parseJsonBackup(fileText);
 			await verifyRecentSession(currentUser);
@@ -53198,7 +53667,7 @@ function App() {
 		}
 	};
 	const handleClearAllStoreData = async () => {
-		if (!currentUser) return;
+		if (!currentUser || !isStoreOwner) return;
 		try {
 			await verifyRecentSession(currentUser);
 			await replaceAllStoreData(currentUser.uid, items, logs, [], []);
@@ -53213,6 +53682,37 @@ function App() {
 			showToast("error", msg);
 			throw err instanceof Error ? err : new Error(msg);
 		}
+	};
+	const handleAcceptInvite = async (invite) => {
+		if (!currentUser) return;
+		setInviteActionLoading(true);
+		try {
+			await acceptStoreInvite(currentUser, invite);
+			setPreferPersonalStore(false);
+			showToast("success", "যৌথ স্টোরে সফলভাবে যুক্ত হয়েছেন!");
+		} catch (err) {
+			showToast("error", err instanceof Error ? err.message : "আমন্ত্রণ গ্রহণ করা যায়নি।");
+		} finally {
+			setInviteActionLoading(false);
+		}
+	};
+	const handleDeclineOrRevokeInvite = async (invite) => {
+		if (!currentUser) return;
+		setInviteActionLoading(true);
+		try {
+			await revokeOrLeaveStoreAccess(invite.id, invite.ownerId, invite.memberUid);
+			if (invite.ownerId !== currentUser.uid) setPreferPersonalStore(false);
+			showToast("success", invite.ownerId === currentUser.uid ? "সহযোগীর অ্যাক্সেস বাতিল করা হয়েছে।" : "যৌথ স্টোর অ্যাক্সেস বাতিল করা হয়েছে।");
+		} catch (err) {
+			showToast("error", err instanceof Error ? err.message : "অ্যাক্সেস পরিবর্তন করা যায়নি।");
+		} finally {
+			setInviteActionLoading(false);
+		}
+	};
+	const handleInviteMember = async (email) => {
+		if (!currentUser) return;
+		await createStoreInvite(currentUser, email);
+		showToast("success", "সহযোগীর জিমেইলে আমন্ত্রণ পাঠানো হয়েছে।");
 	};
 	if (!authReady) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4 gap-3",
@@ -53250,124 +53750,209 @@ function App() {
 					photoURL: currentUser.photoURL
 				},
 				syncStatus,
-				hasSyncUrl: Boolean(webAppUrl),
+				hasSyncUrl: Boolean(webAppUrl) && isStoreOwner,
 				lowStockCount: lowStockItems.length
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", {
 				className: "flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SummaryCards, {
-					totalItems: summaryStats.totalItems,
-					lowStockCount: summaryStats.lowStockCount,
-					todayInCount: summaryStats.todayInCount,
-					todayInEntries: summaryStats.todayInEntries,
-					todayOutCount: summaryStats.todayOutCount,
-					todayOutEntries: summaryStats.todayOutEntries,
-					syncStatus,
-					lastSyncedAt,
-					hasSyncUrl: Boolean(webAppUrl),
-					onSyncNow: handleManualSyncNow,
-					onOpenSettings: () => setIsSettingsOpen(true),
-					onShowAllStock: () => {
-						setActiveTab("stock");
-						setSearchQuery("");
-						setCategoryFilter("ALL");
-						setLowStockOnly(false);
-					},
-					onFilterLowStock: () => {
-						setActiveTab("stock");
-						setLowStockOnly((prev) => !prev);
-					},
-					onShowTodayIn: () => {
-						const todayKey = getLocalDateKey();
-						setActiveTab("history");
-						setHistoryTypeFilter(TransactionType.IN);
-						setHistoryDateFrom(todayKey);
-						setHistoryDateTo(todayKey);
-					},
-					onShowTodayOut: () => {
-						const todayKey = getLocalDateKey();
-						setActiveTab("history");
-						setHistoryTypeFilter(TransactionType.OUT);
-						setHistoryDateFrom(todayKey);
-						setHistoryDateTo(todayKey);
-					},
-					onQuickStockIn: () => setTransactionModal({
-						isOpen: true,
-						mode: TransactionType.IN,
-						item: items[0] ?? null
+				children: [
+					pendingInvite && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "p-3.5 sm:p-4 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-start gap-2.5 min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, { className: "w-5 h-5 text-amber-700 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "text-xs sm:text-sm text-slate-800 space-y-0.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "font-bold text-slate-900",
+									children: [
+										"যৌথ স্টোর আমন্ত্রণ:",
+										" ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: pendingInvite.ownerName || pendingInvite.ownerEmail })
+									]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "text-slate-600",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-tech",
+										children: pendingInvite.ownerEmail
+									}), " আপনাকে তাঁর স্টোর রুম একসাথে পরিচালনার আমন্ত্রণ জানিয়েছেন।"]
+								})]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-2 shrink-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								disabled: inviteActionLoading,
+								onClick: () => void handleAcceptInvite(pendingInvite),
+								className: "min-h-[38px] px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer",
+								children: "যোগ দিন"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								disabled: inviteActionLoading,
+								onClick: () => void handleDeclineOrRevokeInvite(pendingInvite),
+								className: "min-h-[38px] px-3 py-1.5 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium rounded-lg cursor-pointer",
+								children: "বাতিল"
+							})]
+						})]
 					}),
-					onQuickStockOut: () => setTransactionModal({
-						isOpen: true,
-						mode: TransactionType.OUT,
-						item: items.find((i) => i.currentStock > 0) ?? items[0] ?? null
-					})
-				}), activeTab === "stock" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StockTable, {
-					items: filteredItems,
-					searchQuery,
-					onSearchChange: setSearchQuery,
-					categoryFilter,
-					onCategoryFilterChange: setCategoryFilter,
-					lowStockOnly,
-					lowStockCount: lowStockItems.length,
-					onToggleLowStockOnly: () => setLowStockOnly((prev) => !prev),
-					onOpenOrderList: () => setActiveTab("orders"),
-					onStockIn: (item) => setTransactionModal({
-						isOpen: true,
-						mode: TransactionType.IN,
-						item
+					!isStoreOwner && acceptedSharedInvite && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "px-3.5 py-2.5 bg-slate-900 text-white rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-2 min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, { className: "w-4 h-4 text-amber-400 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "truncate",
+								children: [
+									"যৌথ স্টোর:",
+									" ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+										className: "text-amber-300",
+										children: acceptedSharedInvite.ownerName || acceptedSharedInvite.ownerEmail
+									}),
+									" ",
+									"(২ জনে পরিচালিত)"
+								]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setPreferPersonalStore(true),
+							className: "self-start sm:self-auto px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-medium rounded-lg shrink-0 cursor-pointer",
+							children: "নিজের স্টোরে ফিরুন"
+						})]
 					}),
-					onStockOut: (item) => setTransactionModal({
-						isOpen: true,
-						mode: TransactionType.OUT,
-						item
+					isStoreOwner && acceptedSharedInvite && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-xl flex items-center justify-between gap-2 text-xs text-slate-700",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-2 min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Users, { className: "w-4 h-4 text-slate-600 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "truncate",
+								children: [
+									"আপনি এখন নিজের স্টোরে আছেন। যৌথ স্টোর (",
+									acceptedSharedInvite.ownerName || acceptedSharedInvite.ownerEmail,
+									") যুক্ত আছে।"
+								]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setPreferPersonalStore(false),
+							className: "px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 font-semibold rounded-md shrink-0 cursor-pointer",
+							children: "যৌথ স্টোরে যান"
+						})]
 					}),
-					onEditItem: (item) => {
-						setEditingItem(item);
-						setPendingBarcode("");
-						setIsAddItemOpen(true);
-					},
-					onDeleteItem: (item) => setDeletingItem(item),
-					onOpenAddItem: () => {
-						setEditingItem(null);
-						setPendingBarcode(searchQuery.trim());
-						setIsAddItemOpen(true);
-					},
-					onClearFilters: () => {
-						setSearchQuery("");
-						setCategoryFilter("ALL");
-						setLowStockOnly(false);
-					}
-				}) : activeTab === "orders" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OrderListView, {
-					lowStockItems,
-					onGoToStock: () => {
-						setActiveTab("stock");
-						setSearchQuery("");
-						setLowStockOnly(false);
-					}
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryTable, {
-					logs,
-					typeFilter: historyTypeFilter,
-					onTypeFilterChange: setHistoryTypeFilter,
-					dateFrom: historyDateFrom,
-					dateTo: historyDateTo,
-					onDateFromChange: setHistoryDateFrom,
-					onDateToChange: setHistoryDateTo,
-					onSelectToday: () => {
-						const todayKey = getLocalDateKey();
-						if (historyDateFrom === todayKey && historyDateTo === todayKey) {
-							setHistoryDateFrom("");
-							setHistoryDateTo("");
-						} else {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SummaryCards, {
+						totalItems: summaryStats.totalItems,
+						lowStockCount: summaryStats.lowStockCount,
+						todayInCount: summaryStats.todayInCount,
+						todayInEntries: summaryStats.todayInEntries,
+						todayOutCount: summaryStats.todayOutCount,
+						todayOutEntries: summaryStats.todayOutEntries,
+						syncStatus,
+						lastSyncedAt,
+						hasSyncUrl: Boolean(webAppUrl) && isStoreOwner,
+						onSyncNow: handleManualSyncNow,
+						onOpenSettings: () => setIsSettingsOpen(true),
+						onShowAllStock: () => {
+							setActiveTab("stock");
+							setSearchQuery("");
+							setCategoryFilter("ALL");
+							setLowStockOnly(false);
+						},
+						onFilterLowStock: () => {
+							setActiveTab("stock");
+							setLowStockOnly((prev) => !prev);
+						},
+						onShowTodayIn: () => {
+							const todayKey = getLocalDateKey();
+							setActiveTab("history");
+							setHistoryTypeFilter(TransactionType.IN);
 							setHistoryDateFrom(todayKey);
 							setHistoryDateTo(todayKey);
+						},
+						onShowTodayOut: () => {
+							const todayKey = getLocalDateKey();
+							setActiveTab("history");
+							setHistoryTypeFilter(TransactionType.OUT);
+							setHistoryDateFrom(todayKey);
+							setHistoryDateTo(todayKey);
+						},
+						onQuickStockIn: () => setTransactionModal({
+							isOpen: true,
+							mode: TransactionType.IN,
+							item: items[0] ?? null
+						}),
+						onQuickStockOut: () => setTransactionModal({
+							isOpen: true,
+							mode: TransactionType.OUT,
+							item: items.find((i) => i.currentStock > 0) ?? items[0] ?? null
+						})
+					}),
+					activeTab === "stock" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StockTable, {
+						items: filteredItems,
+						searchQuery,
+						onSearchChange: setSearchQuery,
+						categoryFilter,
+						onCategoryFilterChange: setCategoryFilter,
+						lowStockOnly,
+						lowStockCount: lowStockItems.length,
+						onToggleLowStockOnly: () => setLowStockOnly((prev) => !prev),
+						onOpenOrderList: () => setActiveTab("orders"),
+						onStockIn: (item) => setTransactionModal({
+							isOpen: true,
+							mode: TransactionType.IN,
+							item
+						}),
+						onStockOut: (item) => setTransactionModal({
+							isOpen: true,
+							mode: TransactionType.OUT,
+							item
+						}),
+						onEditItem: (item) => {
+							setEditingItem(item);
+							setPendingBarcode("");
+							setIsAddItemOpen(true);
+						},
+						onDeleteItem: (item) => setDeletingItem(item),
+						canDelete: isStoreOwner,
+						onOpenAddItem: () => {
+							setEditingItem(null);
+							setPendingBarcode(searchQuery.trim());
+							setIsAddItemOpen(true);
+						},
+						onClearFilters: () => {
+							setSearchQuery("");
+							setCategoryFilter("ALL");
+							setLowStockOnly(false);
 						}
-					},
-					onResetFilters: () => {
-						setHistoryTypeFilter("ALL");
-						setHistoryDateFrom("");
-						setHistoryDateTo("");
-					}
-				})]
+					}) : activeTab === "orders" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OrderListView, {
+						lowStockItems,
+						onGoToStock: () => {
+							setActiveTab("stock");
+							setSearchQuery("");
+							setLowStockOnly(false);
+						}
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryTable, {
+						logs,
+						typeFilter: historyTypeFilter,
+						onTypeFilterChange: setHistoryTypeFilter,
+						dateFrom: historyDateFrom,
+						dateTo: historyDateTo,
+						onDateFromChange: setHistoryDateFrom,
+						onDateToChange: setHistoryDateTo,
+						onSelectToday: () => {
+							const todayKey = getLocalDateKey();
+							if (historyDateFrom === todayKey && historyDateTo === todayKey) {
+								setHistoryDateFrom("");
+								setHistoryDateTo("");
+							} else {
+								setHistoryDateFrom(todayKey);
+								setHistoryDateTo(todayKey);
+							}
+						},
+						onResetFilters: () => {
+							setHistoryTypeFilter("ALL");
+							setHistoryDateFrom("");
+							setHistoryDateTo("");
+						}
+					})
+				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("footer", {
 				className: "border-t border-slate-200 bg-white mt-auto",
@@ -53440,7 +54025,17 @@ function App() {
 				onClearAllData: handleClearAllStoreData,
 				userEmail: currentUser.email,
 				userName: currentUser.displayName,
-				onSignOut: () => void handleSignOut()
+				onSignOut: () => void handleSignOut(),
+				isStoreOwner,
+				activeSharedInvite: acceptedSharedInvite,
+				ownedInvite,
+				storeMember: activeStoreMember,
+				hasAvailableSharedStore: Boolean(acceptedSharedInvite),
+				isUsingPersonalStore: preferPersonalStore,
+				teamRulesUnavailable,
+				onInviteMember: handleInviteMember,
+				onRevokeOrLeave: handleDeclineOrRevokeInvite,
+				onToggleStoreMode: (usePersonal) => setPreferPersonalStore(usePersonal)
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConfirmDeleteModal, {
 				item: deletingItem,

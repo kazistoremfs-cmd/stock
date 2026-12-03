@@ -5,7 +5,7 @@ import {
   signOut,
   User,
 } from 'firebase/auth';
-import { AlertTriangle, CheckCircle2, Flame, Plus, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Flame, Plus, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AddItemModal } from './components/AddItemModal';
 import { AuthGate } from './components/AuthGate';
@@ -20,18 +20,24 @@ import { TransactionModal } from './components/TransactionModal';
 import { LEGACY_SAMPLE_ITEM_IDS, LEGACY_SAMPLE_LOG_IDS } from './data/initialData';
 import { auth, googleProvider } from './firebase';
 import {
+  acceptStoreInvite,
+  createStoreInvite,
   deleteInventoryItem,
   ensureUserProfile,
   purgeLegacySampleRecords,
   recordStockTransaction,
   replaceAllStoreData,
+  revokeOrLeaveStoreAccess,
   saveInventoryItem,
   subscribeToStoreData,
+  subscribeToTeamAccess,
 } from './services/firestoreInventory';
 import { pullFromSheets, pushToSheets } from './services/sheetsSync';
 import {
   ActiveTab,
   InventoryItem,
+  StoreInvite,
+  StoreMember,
   SyncStatus,
   TransactionLog,
   TransactionType,
@@ -156,6 +162,14 @@ export default function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(SyncStatus.CONNECTED);
 
+  // Shared Store / Co-Manager State
+  const [ownedInvites, setOwnedInvites] = useState<StoreInvite[]>([]);
+  const [receivedInvites, setReceivedInvites] = useState<StoreInvite[]>([]);
+  const [storeMembers, setStoreMembers] = useState<StoreMember[]>([]);
+  const [preferPersonalStore, setPreferPersonalStore] = useState(false);
+  const [inviteActionLoading, setInviteActionLoading] = useState(false);
+  const [teamRulesUnavailable, setTeamRulesUnavailable] = useState(false);
+
   // Navigation & Filters
   const [activeTab, setActiveTab] = useState<ActiveTab>('stock');
   const [searchQuery, setSearchQuery] = useState('');
@@ -203,6 +217,11 @@ export default function App() {
         setCurrentUser(null);
         setItems([]);
         setLogs([]);
+        setOwnedInvites([]);
+        setReceivedInvites([]);
+        setStoreMembers([]);
+        setPreferPersonalStore(false);
+        setTeamRulesUnavailable(false);
         setWebAppUrl('');
         setLastSyncedAt(null);
         setAuthReady(true);
@@ -215,6 +234,11 @@ export default function App() {
         setCurrentUser(null);
         setItems([]);
         setLogs([]);
+        setOwnedInvites([]);
+        setReceivedInvites([]);
+        setStoreMembers([]);
+        setPreferPersonalStore(false);
+        setTeamRulesUnavailable(false);
         setWebAppUrl('');
         setLastSyncedAt(null);
         setAuthError('শুধুমাত্র যাচাইকৃত জিমেইল (Google) অ্যাকাউন্টেই প্রবেশাধিকার রয়েছে।');
@@ -278,14 +302,34 @@ export default function App() {
     };
   }, [authReady, currentUser]);
 
-  // Firestore Profile Verification & Real-Time Store Subscription (only when authenticated)
+  const pendingInvite = useMemo(
+    () => receivedInvites.find((inv) => inv.status === 'pending') ?? null,
+    [receivedInvites]
+  );
+
+  const acceptedSharedInvite = useMemo(
+    () => receivedInvites.find((inv) => inv.status === 'accepted') ?? null,
+    [receivedInvites]
+  );
+
+  const storeOwnerId = useMemo(() => {
+    if (!currentUser) return '';
+    if (preferPersonalStore || !acceptedSharedInvite) {
+      return currentUser.uid;
+    }
+    return acceptedSharedInvite.ownerId;
+  }, [currentUser, preferPersonalStore, acceptedSharedInvite]);
+
+  const isStoreOwner = !currentUser || storeOwnerId === currentUser.uid;
+  const ownedInvite = ownedInvites[0] ?? null;
+  const activeStoreMember = storeMembers[0] ?? null;
+
+  // Profile Verification & Team Access Subscription (only when authenticated)
   useEffect(() => {
     if (!authReady || !currentUser || !currentUser.emailVerified) return;
 
     let active = true;
-    let unsubscribeStore: (() => void) | null = null;
-
-    setSyncStatus(SyncStatus.SYNCING);
+    let unsubscribeTeam: (() => void) | null = null;
 
     ensureUserProfile(currentUser)
       .then(async ({ isNewAccount }) => {
@@ -298,29 +342,30 @@ export default function App() {
 
         if (!active) return;
 
-        unsubscribeStore = subscribeToStoreData(
+        unsubscribeTeam = subscribeToTeamAccess(
           currentUser.uid,
-          (nextItems) => {
+          currentUser.email || '',
+          (invites) => {
             if (!active) return;
-            setItems(nextItems);
-            try {
-              localStorage.setItem(getUserItemsKey(currentUser.uid), JSON.stringify(nextItems));
-            } catch {
-              // Ignore quota errors
-            }
-            setSyncStatus(SyncStatus.CONNECTED);
+            setTeamRulesUnavailable(false);
+            setOwnedInvites(invites);
           },
-          (nextLogs) => {
+          (invites) => {
             if (!active) return;
-            setLogs(nextLogs);
-            try {
-              localStorage.setItem(getUserLogsKey(currentUser.uid), JSON.stringify(nextLogs));
-            } catch {
-              // Ignore quota errors
-            }
+            setTeamRulesUnavailable(false);
+            setReceivedInvites(invites);
+          },
+          (members) => {
+            if (!active) return;
+            setTeamRulesUnavailable(false);
+            setStoreMembers(members);
           },
           (err) => {
             if (!active) return;
+            if (err.message.includes('Missing or insufficient permissions')) {
+              setTeamRulesUnavailable(true);
+              return;
+            }
             setFatalError(err);
           }
         );
@@ -332,11 +377,61 @@ export default function App() {
 
     return () => {
       active = false;
-      if (unsubscribeStore) {
-        unsubscribeStore();
+      if (unsubscribeTeam) {
+        unsubscribeTeam();
       }
     };
   }, [authReady, currentUser]);
+
+  // Real-Time Store Subscription for active store (Owner or Co-Manager)
+  useEffect(() => {
+    if (!authReady || !currentUser || !currentUser.emailVerified || !storeOwnerId) return;
+
+    let active = true;
+    setSyncStatus(SyncStatus.SYNCING);
+    setItems(loadCachedUserItems(storeOwnerId));
+    setLogs(loadCachedUserLogs(storeOwnerId));
+
+    const unsubscribeStore = subscribeToStoreData(
+      storeOwnerId,
+      (nextItems) => {
+        if (!active) return;
+        setItems(nextItems);
+        try {
+          localStorage.setItem(getUserItemsKey(storeOwnerId), JSON.stringify(nextItems));
+        } catch {
+          // Ignore quota errors
+        }
+        setSyncStatus(SyncStatus.CONNECTED);
+      },
+      (nextLogs) => {
+        if (!active) return;
+        setLogs(nextLogs);
+        try {
+          localStorage.setItem(getUserLogsKey(storeOwnerId), JSON.stringify(nextLogs));
+        } catch {
+          // Ignore quota errors
+        }
+      },
+      (err) => {
+        if (!active) return;
+        if (
+          storeOwnerId !== currentUser.uid &&
+          err.message.includes('Missing or insufficient permissions')
+        ) {
+          setPreferPersonalStore(true);
+          showToast('error', 'যৌথ স্টোরের অ্যাক্সেস বাতিল হয়েছে। নিজের স্টোরে ফিরে আসা হয়েছে।');
+          return;
+        }
+        setFatalError(err);
+      }
+    );
+
+    return () => {
+      active = false;
+      unsubscribeStore();
+    };
+  }, [authReady, currentUser, storeOwnerId, showToast]);
 
   // Google Sign-In handler
   const handleGoogleSignIn = async () => {
@@ -414,7 +509,7 @@ export default function App() {
   // Helper to push state to optional Google Sheets
   const syncPush = useCallback(
     async (nextItems: InventoryItem[], nextLogs: TransactionLog[], silent = false) => {
-      if (!webAppUrl || !currentUser) {
+      if (!webAppUrl || !currentUser || !isStoreOwner) {
         return;
       }
       setSyncStatus(SyncStatus.SYNCING);
@@ -439,12 +534,12 @@ export default function App() {
         throw err;
       }
     },
-    [webAppUrl, currentUser, showToast]
+    [webAppUrl, currentUser, isStoreOwner, showToast]
   );
 
   // Helper to pull state from optional Google Sheets into Firestore
   const syncPull = useCallback(async () => {
-    if (!webAppUrl || !currentUser) {
+    if (!webAppUrl || !currentUser || !isStoreOwner) {
       return;
     }
     await verifyRecentSession(currentUser);
@@ -462,7 +557,7 @@ export default function App() {
       setSyncStatus(SyncStatus.ERROR);
       throw err;
     }
-  }, [webAppUrl, currentUser, items, logs, verifyRecentSession]);
+  }, [webAppUrl, currentUser, isStoreOwner, items, logs, verifyRecentSession]);
 
   // Dashboard Metrics
   const summaryStats = useMemo(() => {
@@ -520,6 +615,8 @@ export default function App() {
   }, [items, searchQuery, categoryFilter, lowStockOnly]);
 
   // Handlers
+  const actorLabel = currentUser?.displayName || currentUser?.email || undefined;
+
   const handleSaveItem = async (data: {
     id?: string;
     name: string;
@@ -530,9 +627,9 @@ export default function App() {
     initialStock: number;
     minStock: number;
   }) => {
-    if (!currentUser) return;
+    if (!currentUser || !storeOwnerId) return;
     try {
-      await saveInventoryItem(currentUser.uid, data);
+      await saveInventoryItem(storeOwnerId, { ...data, performedBy: actorLabel });
       setIsAddItemOpen(false);
       setEditingItem(null);
       setPendingBarcode('');
@@ -546,9 +643,9 @@ export default function App() {
   };
 
   const handleConfirmDelete = async (target: InventoryItem) => {
-    if (!currentUser) return;
+    if (!currentUser || !isStoreOwner) return;
     try {
-      await deleteInventoryItem(currentUser.uid, target.id);
+      await deleteInventoryItem(storeOwnerId, target.id);
       setDeletingItem(null);
       showToast('success', `"${target.name}" মুছে ফেলা হয়েছে।`);
     } catch (err) {
@@ -567,9 +664,12 @@ export default function App() {
     booth?: string;
     note?: string;
   }) => {
-    if (!currentUser) return;
+    if (!currentUser || !storeOwnerId) return;
     try {
-      const res = await recordStockTransaction(currentUser.uid, payload);
+      const res = await recordStockTransaction(storeOwnerId, {
+        ...payload,
+        performedBy: actorLabel,
+      });
       setTransactionModal((prev) => ({ ...prev, isOpen: false }));
       showToast(
         'success',
@@ -607,7 +707,7 @@ export default function App() {
   };
 
   const handleRestoreJson = async (fileText: string) => {
-    if (!currentUser) return;
+    if (!currentUser || !isStoreOwner) return;
     try {
       const parsed = parseJsonBackup(fileText);
       await verifyRecentSession(currentUser);
@@ -624,7 +724,7 @@ export default function App() {
   };
 
   const handleClearAllStoreData = async () => {
-    if (!currentUser) return;
+    if (!currentUser || !isStoreOwner) return;
     try {
       await verifyRecentSession(currentUser);
       await replaceAllStoreData(currentUser.uid, items, logs, [], []);
@@ -643,6 +743,47 @@ export default function App() {
       showToast('error', msg);
       throw err instanceof Error ? err : new Error(msg);
     }
+  };
+
+  const handleAcceptInvite = async (invite: StoreInvite) => {
+    if (!currentUser) return;
+    setInviteActionLoading(true);
+    try {
+      await acceptStoreInvite(currentUser, invite);
+      setPreferPersonalStore(false);
+      showToast('success', 'যৌথ স্টোরে সফলভাবে যুক্ত হয়েছেন!');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'আমন্ত্রণ গ্রহণ করা যায়নি।');
+    } finally {
+      setInviteActionLoading(false);
+    }
+  };
+
+  const handleDeclineOrRevokeInvite = async (invite: StoreInvite) => {
+    if (!currentUser) return;
+    setInviteActionLoading(true);
+    try {
+      await revokeOrLeaveStoreAccess(invite.id, invite.ownerId, invite.memberUid);
+      if (invite.ownerId !== currentUser.uid) {
+        setPreferPersonalStore(false);
+      }
+      showToast(
+        'success',
+        invite.ownerId === currentUser.uid
+          ? 'সহযোগীর অ্যাক্সেস বাতিল করা হয়েছে।'
+          : 'যৌথ স্টোর অ্যাক্সেস বাতিল করা হয়েছে।'
+      );
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'অ্যাক্সেস পরিবর্তন করা যায়নি।');
+    } finally {
+      setInviteActionLoading(false);
+    }
+  };
+
+  const handleInviteMember = async (email: string) => {
+    if (!currentUser) return;
+    await createStoreInvite(currentUser, email);
+    showToast('success', 'সহযোগীর জিমেইলে আমন্ত্রণ পাঠানো হয়েছে।');
   };
 
   // Loading Screen during Firebase Auth check
@@ -688,11 +829,86 @@ export default function App() {
           photoURL: currentUser.photoURL,
         }}
         syncStatus={syncStatus}
-        hasSyncUrl={Boolean(webAppUrl)}
+        hasSyncUrl={Boolean(webAppUrl) && isStoreOwner}
         lowStockCount={lowStockItems.length}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
+        {pendingInvite && (
+          <div className="p-3.5 sm:p-4 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Users className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm text-slate-800 space-y-0.5">
+                <p className="font-bold text-slate-900">
+                  যৌথ স্টোর আমন্ত্রণ:{' '}
+                  <span>{pendingInvite.ownerName || pendingInvite.ownerEmail}</span>
+                </p>
+                <p className="text-slate-600">
+                  <span className="font-tech">{pendingInvite.ownerEmail}</span> আপনাকে তাঁর স্টোর রুম একসাথে পরিচালনার আমন্ত্রণ জানিয়েছেন।
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={inviteActionLoading}
+                onClick={() => void handleAcceptInvite(pendingInvite)}
+                className="min-h-[38px] px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer"
+              >
+                যোগ দিন
+              </button>
+              <button
+                type="button"
+                disabled={inviteActionLoading}
+                onClick={() => void handleDeclineOrRevokeInvite(pendingInvite)}
+                className="min-h-[38px] px-3 py-1.5 bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium rounded-lg cursor-pointer"
+              >
+                বাতিল
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!isStoreOwner && acceptedSharedInvite && (
+          <div className="px-3.5 py-2.5 bg-slate-900 text-white rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+            <div className="flex items-center gap-2 min-w-0">
+              <Users className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="truncate">
+                যৌথ স্টোর:{' '}
+                <strong className="text-amber-300">
+                  {acceptedSharedInvite.ownerName || acceptedSharedInvite.ownerEmail}
+                </strong>{' '}
+                (২ জনে পরিচালিত)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreferPersonalStore(true)}
+              className="self-start sm:self-auto px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-medium rounded-lg shrink-0 cursor-pointer"
+            >
+              নিজের স্টোরে ফিরুন
+            </button>
+          </div>
+        )}
+
+        {isStoreOwner && acceptedSharedInvite && (
+          <div className="px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-xl flex items-center justify-between gap-2 text-xs text-slate-700">
+            <div className="flex items-center gap-2 min-w-0">
+              <Users className="w-4 h-4 text-slate-600 shrink-0" />
+              <span className="truncate">
+                আপনি এখন নিজের স্টোরে আছেন। যৌথ স্টোর ({acceptedSharedInvite.ownerName || acceptedSharedInvite.ownerEmail}) যুক্ত আছে।
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreferPersonalStore(false)}
+              className="px-2.5 py-1 bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 font-semibold rounded-md shrink-0 cursor-pointer"
+            >
+              যৌথ স্টোরে যান
+            </button>
+          </div>
+        )}
+
         <SummaryCards
           totalItems={summaryStats.totalItems}
           lowStockCount={summaryStats.lowStockCount}
@@ -702,7 +918,7 @@ export default function App() {
           todayOutEntries={summaryStats.todayOutEntries}
           syncStatus={syncStatus}
           lastSyncedAt={lastSyncedAt}
-          hasSyncUrl={Boolean(webAppUrl)}
+          hasSyncUrl={Boolean(webAppUrl) && isStoreOwner}
           onSyncNow={handleManualSyncNow}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onShowAllStock={() => {
@@ -776,6 +992,7 @@ export default function App() {
               setIsAddItemOpen(true);
             }}
             onDeleteItem={(item) => setDeletingItem(item)}
+            canDelete={isStoreOwner}
             onOpenAddItem={() => {
               setEditingItem(null);
               setPendingBarcode(searchQuery.trim());
@@ -901,6 +1118,16 @@ export default function App() {
         userEmail={currentUser.email}
         userName={currentUser.displayName}
         onSignOut={() => void handleSignOut()}
+        isStoreOwner={isStoreOwner}
+        activeSharedInvite={acceptedSharedInvite}
+        ownedInvite={ownedInvite}
+        storeMember={activeStoreMember}
+        hasAvailableSharedStore={Boolean(acceptedSharedInvite)}
+        isUsingPersonalStore={preferPersonalStore}
+        teamRulesUnavailable={teamRulesUnavailable}
+        onInviteMember={handleInviteMember}
+        onRevokeOrLeave={handleDeclineOrRevokeInvite}
+        onToggleStoreMode={(usePersonal) => setPreferPersonalStore(usePersonal)}
       />
 
       <ConfirmDeleteModal

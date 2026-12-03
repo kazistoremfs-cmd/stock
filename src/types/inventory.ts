@@ -41,6 +41,30 @@ export interface TransactionLog {
   booth?: string;
   // Common note
   note?: string;
+  performedBy?: string;
+}
+
+export interface StoreInvite {
+  id: string;
+  ownerId: string;
+  ownerEmail: string;
+  ownerName: string;
+  memberEmail: string;
+  status: 'pending' | 'accepted';
+  memberUid?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoreMember {
+  id: string;
+  ownerId: string;
+  memberUid: string;
+  memberEmail: string;
+  displayName: string;
+  inviteId: string;
+  role: 'manager';
+  createdAt: string;
 }
 
 export interface BackupPayload {

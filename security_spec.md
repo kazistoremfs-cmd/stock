@@ -2,10 +2,10 @@
 
 ## 1. Data Invariants
 1. **Verified Google Identity Gate**: Only authenticated users with `request.auth.token.email_verified == true` and `request.auth.token.firebase.sign_in_provider == 'google.com'` may access their own `/users/{userId}/...` documents.
-2. **Strict Tenant & PII Isolation**: A user with UID `A` can never read, list, create, update, or delete any document under `/users/{B}/...` where `B != A` (`existing().ownerId == request.auth.uid` enforced on `get`, `list`, `update`, `delete`). PII (`email`, `displayName`, `photoURL`) lives exclusively in `/users/{userId}/private/profile`.
-3. **No Privilege Escalation / Shadow Fields**: Every write must match `keys().hasAll(...) && keys().hasOnly(...)` and every update must pass `affectedKeys().hasOnly(...)` alongside full schema and numeric range validation (`0 <= val <= 10,000,000` for stock/balance; `0 < val <= 10,000,000` for quantity).
-4. **Immutable Ownership & Server Timestamps**: `ownerId` and `createdAt` cannot be forged on create (`ownerId == request.auth.uid`, `createdAt == request.time`) and cannot be altered on update.
-5. **Audit Log Integrity**: Transaction logs (`/users/{userId}/logs/{logId}`) are immutable (`allow update: if false`) and must reference a valid existing or batch-created item owned by the same user (`getAfter(...).data.ownerId == request.auth.uid`).
+2. **Strict Tenant, Member & PII Isolation**: A user with UID `A` can never read, list, create, update, or delete any document under `/users/{B}/...` unless `B == A` or `A` holds a verified `/users/{B}/members/{A}` record atomically linked to an accepted `/invites/{inviteId}` for `A`'s verified email. PII (`/users/{userId}/private/profile`) stays strictly owner-only.
+3. **No Privilege Escalation / Shadow Fields**: Every write must match `keys().hasAll(...) && keys().hasOnly(...)` and every update must pass `affectedKeys().hasOnly(...)` alongside full schema and numeric range validation (`0 <= val <= 10,000,000` for stock/balance; `0 < val <= 10,000,000` for quantity). Co-managers cannot delete items/logs or alter owner membership/invites.
+4. **Immutable Ownership & Server Timestamps**: `ownerId` and `createdAt` cannot be forged on create (`ownerId == userId`, `createdAt == request.time`) and cannot be altered on update.
+5. **Audit Log Integrity**: Transaction logs (`/users/{userId}/logs/{logId}`) are immutable (`allow update: if false`) and must reference a valid existing or batch-created item owned by the store (`getAfter(...).data.ownerId == userId`).
 
 ## 2. Adversarial "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
 1. **Unauthenticated read**: Unauthenticated client attempts `get` on `/users/u1/items/item-1`.

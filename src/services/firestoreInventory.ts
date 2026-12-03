@@ -18,7 +18,13 @@ import {
 } from 'firebase/firestore';
 import { LEGACY_SAMPLE_ITEM_IDS, LEGACY_SAMPLE_LOG_IDS } from '../data/initialData';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { InventoryItem, TransactionLog, TransactionType } from '../types/inventory';
+import {
+  InventoryItem,
+  StoreInvite,
+  StoreMember,
+  TransactionLog,
+  TransactionType,
+} from '../types/inventory';
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 const MAX_STOCK_LIMIT = 10_000_000;
@@ -73,6 +79,7 @@ function buildLogWriteData(
   const batch = clampStr(log.batch, 80);
   const booth = clampStr(log.booth, 80);
   const note = clampStr(log.note, 250);
+  const performedBy = clampStr(log.performedBy, 120);
 
   if (supplier) payload.supplier = supplier;
   if (challanNo) payload.challanNo = challanNo;
@@ -80,6 +87,7 @@ function buildLogWriteData(
   if (batch) payload.batch = batch;
   if (booth) payload.booth = booth;
   if (note) payload.note = note;
+  if (performedBy) payload.performedBy = performedBy;
 
   return payload;
 }
@@ -259,6 +267,7 @@ export function subscribeToStoreData(
           batch: typeof data.batch === 'string' ? data.batch : undefined,
           booth: typeof data.booth === 'string' ? data.booth : undefined,
           note: typeof data.note === 'string' ? data.note : undefined,
+          performedBy: typeof data.performedBy === 'string' ? data.performedBy : undefined,
         };
       });
       parsed.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -290,6 +299,7 @@ export async function saveInventoryItem(
     unit: string;
     initialStock: number;
     minStock: number;
+    performedBy?: string;
   }
 ): Promise<void> {
   const cleanName = clampStr(data.name, 120);
@@ -360,6 +370,7 @@ export async function saveInventoryItem(
         balanceAfter: cleanInitialStock,
         supplier: 'প্রাথমিক মজুদ',
         note: 'নতুন আইটেম যোগ',
+        performedBy: data.performedBy,
       })
     );
   }
@@ -393,6 +404,7 @@ export async function recordStockTransaction(
     batch?: string;
     booth?: string;
     note?: string;
+    performedBy?: string;
   }
 ): Promise<{ itemName: string; unit: string; quantity: number; isOut: boolean }> {
   const safeItemId = sanitizeDocId(payload.itemId, 'item');
@@ -449,6 +461,7 @@ export async function recordStockTransaction(
           batch: payload.batch,
           booth: payload.booth,
           note: payload.note,
+          performedBy: payload.performedBy,
         })
       );
 
@@ -558,5 +571,213 @@ export async function replaceAllStoreData(
     await commitAndReset();
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, basePath);
+  }
+}
+
+function parseInviteDoc(id: string, data: Record<string, unknown>): StoreInvite {
+  return {
+    id,
+    ownerId: typeof data.ownerId === 'string' ? data.ownerId : '',
+    ownerEmail: typeof data.ownerEmail === 'string' ? data.ownerEmail : '',
+    ownerName: typeof data.ownerName === 'string' ? data.ownerName : '',
+    memberEmail: typeof data.memberEmail === 'string' ? data.memberEmail : '',
+    status: data.status === 'accepted' ? 'accepted' : 'pending',
+    memberUid: typeof data.memberUid === 'string' ? data.memberUid : undefined,
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+export function subscribeToTeamAccess(
+  userId: string,
+  userEmail: string,
+  onOwnedInvites: (invites: StoreInvite[]) => void,
+  onReceivedInvites: (invites: StoreInvite[]) => void,
+  onMembers: (members: StoreMember[]) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  const cleanEmail = userEmail.trim().toLowerCase();
+
+  const ownedInvitesQuery = query(
+    collection(db, 'invites'),
+    where('ownerId', '==', userId)
+  );
+  const receivedInvitesQuery = query(
+    collection(db, 'invites'),
+    where('memberEmail', '==', cleanEmail)
+  );
+  const membersQuery = query(
+    collection(db, 'users', userId, 'members'),
+    where('ownerId', '==', userId)
+  );
+
+  const unsubOwned = onSnapshot(
+    ownedInvitesQuery,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => parseInviteDoc(d.id, d.data()));
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onOwnedInvites(list);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, 'invites');
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+
+  const unsubReceived = onSnapshot(
+    receivedInvitesQuery,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => parseInviteDoc(d.id, d.data()));
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onReceivedInvites(list);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, 'invites');
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+
+  const unsubMembers = onSnapshot(
+    membersQuery,
+    (snapshot) => {
+      const list: StoreMember[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: typeof data.ownerId === 'string' ? data.ownerId : userId,
+          memberUid: typeof data.memberUid === 'string' ? data.memberUid : d.id,
+          memberEmail: typeof data.memberEmail === 'string' ? data.memberEmail : '',
+          displayName: typeof data.displayName === 'string' ? data.displayName : '',
+          inviteId: typeof data.inviteId === 'string' ? data.inviteId : '',
+          role: 'manager',
+          createdAt: toIsoString(data.createdAt),
+        };
+      });
+      onMembers(list);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, `users/${userId}/members`);
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+
+  return () => {
+    unsubOwned();
+    unsubReceived();
+    unsubMembers();
+  };
+}
+
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function createStoreInvite(user: User, rawMemberEmail: string): Promise<void> {
+  const ownerEmail = (user.email ?? '').trim();
+  const memberEmail = rawMemberEmail.trim().toLowerCase();
+
+  if (!ownerEmail) {
+    throw new Error('আপনার জিমেইল তথ্য পাওয়া যায়নি।');
+  }
+  if (!SIMPLE_EMAIL_REGEX.test(memberEmail) || memberEmail.length > 254) {
+    throw new Error('অনুগ্রহ করে একটি সঠিক জিমেইল ঠিকানা লিখুন।');
+  }
+  if (memberEmail === ownerEmail.toLowerCase()) {
+    throw new Error('নিজের জিমেইল ঠিকানায় আমন্ত্রণ পাঠানো যাবে না।');
+  }
+
+  const existingSnap = await getDocs(
+    query(collection(db, 'invites'), where('ownerId', '==', user.uid))
+  );
+  if (existingSnap.size >= 1) {
+    throw new Error('এই স্টোরে ইতিমধ্যে ১ জন সহযোগী যুক্ত বা অপেক্ষমাণ রয়েছে (সর্বোচ্চ ২ জন)।');
+  }
+
+  const inviteId = sanitizeDocId(`inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'inv');
+  const invitePath = `invites/${inviteId}`;
+  const ownerName = clampStr(user.displayName || ownerEmail.split('@')[0], 120) || 'স্টোর মালিক';
+
+  try {
+    await setDoc(doc(db, 'invites', inviteId), {
+      ownerId: user.uid,
+      ownerEmail: clampStr(ownerEmail, 254),
+      ownerName,
+      memberEmail,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, invitePath);
+  }
+}
+
+export async function acceptStoreInvite(user: User, invite: StoreInvite): Promise<void> {
+  const userEmail = (user.email ?? '').trim().toLowerCase();
+  if (!user.uid || !userEmail || userEmail !== invite.memberEmail.toLowerCase()) {
+    throw new Error('এই আমন্ত্রণটি আপনার বর্তমান জিমেইল অ্যাকাউন্টের জন্য নয়।');
+  }
+  if (invite.ownerId === user.uid) {
+    throw new Error('নিজের স্টোরে সহযোগী হিসেবে যোগ দেওয়া যাবে না।');
+  }
+
+  const safeInviteId = sanitizeDocId(invite.id, 'inv');
+  const inviteRef = doc(db, 'invites', safeInviteId);
+  const memberRef = doc(db, 'users', invite.ownerId, 'members', user.uid);
+  const displayName = clampStr(user.displayName || userEmail.split('@')[0], 120) || 'সহযোগী';
+
+  const batch = writeBatch(db);
+  batch.update(inviteRef, {
+    status: 'accepted',
+    memberUid: user.uid,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(memberRef, {
+    ownerId: invite.ownerId,
+    memberUid: user.uid,
+    memberEmail: userEmail,
+    displayName,
+    inviteId: safeInviteId,
+    role: 'manager',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `invites/${safeInviteId}`);
+  }
+}
+
+export async function revokeOrLeaveStoreAccess(
+  inviteId: string,
+  ownerId: string,
+  memberUid?: string
+): Promise<void> {
+  const safeInviteId = sanitizeDocId(inviteId, 'inv');
+  const inviteRef = doc(db, 'invites', safeInviteId);
+
+  try {
+    const batch = writeBatch(db);
+    if (memberUid) {
+      const safeMemberUid = sanitizeDocId(memberUid, 'member');
+      const memberRef = doc(db, 'users', ownerId, 'members', safeMemberUid);
+      const memberSnap = await getDoc(memberRef).catch(() => null);
+      if (memberSnap && memberSnap.exists()) {
+        batch.delete(memberRef);
+      }
+    }
+    batch.delete(inviteRef);
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `invites/${safeInviteId}`);
   }
 }

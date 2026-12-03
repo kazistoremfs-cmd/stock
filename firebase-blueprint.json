@@ -48,9 +48,123 @@
       },
       "required": ["ownerId", "email", "displayName", "role", "createdAt", "updatedAt"]
     },
+    "StoreInvite": {
+      "title": "StoreInvite",
+      "description": "Invitation sent by a store owner to authorize a co-manager Gmail account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Store owner's Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Store owner's Gmail address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Store owner's display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "memberEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase Gmail address of the invited co-manager.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "status": {
+          "type": "string",
+          "description": "Invite acceptance state.",
+          "enum": ["pending", "accepted"]
+        },
+        "memberUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the co-manager once accepted.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerId", "ownerEmail", "ownerName", "memberEmail", "status", "createdAt", "updatedAt"]
+    },
+    "StoreMember": {
+      "title": "StoreMember",
+      "description": "Active co-manager membership record under /users/{userId}/members/{memberUid}.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Store owner's Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUid": {
+          "type": "string",
+          "description": "Co-manager's Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Co-manager's lowercase Gmail address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Co-manager's display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "inviteId": {
+          "type": "string",
+          "description": "Referenced StoreInvite document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Co-manager role.",
+          "enum": ["manager"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["ownerId", "memberUid", "memberEmail", "displayName", "inviteId", "role", "createdAt", "updatedAt"]
+    },
     "InventoryItem": {
       "title": "InventoryItem",
-      "description": "Welding store room stock item belonging strictly to a single authenticated owner.",
+      "description": "Welding store room stock item belonging to a single store owner (shared with authorized co-managers).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -119,7 +233,7 @@
     },
     "TransactionLog": {
       "title": "TransactionLog",
-      "description": "Immutable Stock In or Stock Out audit log belonging strictly to a single authenticated owner.",
+      "description": "Immutable Stock In or Stock Out audit log belonging to a store.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -196,6 +310,11 @@
           "description": "Optional note.",
           "maxLength": 250
         },
+        "performedBy": {
+          "type": "string",
+          "description": "Name or email of the operator who recorded the entry.",
+          "maxLength": 120
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -216,17 +335,25 @@
     }
   },
   "firestore": {
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StoreInvite" },
+      "description": "Store co-manager email invitations readable/deletable only by owner or invited Gmail user."
+    },
     "/users/{userId}/private/{profileDocId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private PII-isolated profile document (profileDocId == 'profile') accessible only by the verified owner."
     },
+    "/users/{userId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/StoreMember" },
+      "description": "Authorized co-manager membership records linked atomically to accepted StoreInvites."
+    },
     "/users/{userId}/items/{itemId}": {
       "schema": { "$ref": "#/entities/InventoryItem" },
-      "description": "User-isolated welding store room inventory items."
+      "description": "Store room inventory items accessible by verified owner or authorized co-manager."
     },
     "/users/{userId}/logs/{logId}": {
       "schema": { "$ref": "#/entities/TransactionLog" },
-      "description": "User-isolated append-only stock movement audit logs."
+      "description": "Append-only stock movement audit logs accessible by verified owner or authorized co-manager."
     }
   }
 }

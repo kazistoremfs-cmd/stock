@@ -71,6 +71,7 @@ export function HistoryTable({
         log.batch,
         log.booth,
         log.note,
+        log.performedBy,
       ]
         .filter(Boolean)
         .join(' ')
@@ -287,7 +288,12 @@ export function HistoryTable({
                       </td>
 
                       <td className="py-2.5 px-4 text-xs text-slate-600">
-                        {meta || '—'}
+                        <div>{meta || '—'}</div>
+                        {log.performedBy && (
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            দ্বারা: {log.performedBy}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -333,6 +339,9 @@ export function HistoryTable({
                   </div>
 
                   {meta && <p className="text-xs text-slate-500">{meta}</p>}
+                  {log.performedBy && (
+                    <p className="text-[11px] text-slate-400">দ্বারা: {log.performedBy}</p>
+                  )}
                 </div>
               );
             })}

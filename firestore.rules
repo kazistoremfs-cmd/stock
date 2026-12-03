@@ -36,6 +36,16 @@ service cloud.firestore {
       return isEmailVerified() && isValidId(userId) && request.auth.uid == userId;
     }
 
+    function isStoreMember(userId) {
+      return isEmailVerified()
+        && isValidId(userId)
+        && exists(/databases/$(database)/documents/users/$(userId)/members/$(request.auth.uid));
+    }
+
+    function isStoreOperator(userId) {
+      return isVerifiedOwner(userId) || isStoreMember(userId);
+    }
+
     function isNonNegativeNumber(val) {
       return (val is int || val is float) && val >= 0 && val <= 10000000;
     }
@@ -65,13 +75,58 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidInvite(data) {
+      return data.keys().hasAll(['ownerId', 'ownerEmail', 'ownerName', 'memberEmail', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ownerEmail', 'ownerName', 'memberEmail', 'status', 'memberUid', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerEmail is string
+        && data.ownerEmail.size() >= 3
+        && data.ownerEmail.size() <= 254
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.memberEmail is string
+        && data.memberEmail.size() >= 3
+        && data.memberEmail.size() <= 254
+        && data.memberEmail == data.memberEmail.lower()
+        && data.memberEmail != data.ownerEmail.lower()
+        && data.status in ['pending', 'accepted']
+        && (!('memberUid' in data) || (data.memberUid is string && isValidId(data.memberUid)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, userId, memberUid) {
+      return data.keys().hasAll(['ownerId', 'memberUid', 'memberEmail', 'displayName', 'inviteId', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memberUid', 'memberEmail', 'displayName', 'inviteId', 'role', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.memberUid is string
+        && isValidId(data.memberUid)
+        && data.memberUid == memberUid
+        && data.memberUid == request.auth.uid
+        && data.memberEmail is string
+        && data.memberEmail.size() >= 3
+        && data.memberEmail.size() <= 254
+        && data.memberEmail == request.auth.token.email.lower()
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.inviteId is string
+        && isValidId(data.inviteId)
+        && data.role == 'manager'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidItem(data, userId) {
       return data.keys().hasAll(['ownerId', 'name', 'spec', 'unit', 'currentStock', 'minStock', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['ownerId', 'name', 'spec', 'category', 'barcode', 'unit', 'currentStock', 'minStock', 'createdAt', 'updatedAt'])
         && data.ownerId is string
         && isValidId(data.ownerId)
         && data.ownerId == userId
-        && data.ownerId == request.auth.uid
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 120
@@ -93,12 +148,11 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'type', 'itemId', 'itemName', 'itemSpec', 'unit',
           'quantity', 'balanceAfter', 'supplier', 'challanNo',
-          'traineeName', 'batch', 'booth', 'note', 'createdAt'
+          'traineeName', 'batch', 'booth', 'note', 'performedBy', 'createdAt'
         ])
         && data.ownerId is string
         && isValidId(data.ownerId)
         && data.ownerId == userId
-        && data.ownerId == request.auth.uid
         && data.type in ['IN', 'OUT']
         && data.itemId is string
         && isValidId(data.itemId)
@@ -118,7 +172,53 @@ service cloud.firestore {
         && (!('batch' in data) || (data.batch is string && data.batch.size() <= 80))
         && (!('booth' in data) || (data.booth is string && data.booth.size() <= 80))
         && (!('note' in data) || (data.note is string && data.note.size() <= 250))
+        && (!('performedBy' in data) || (data.performedBy is string && data.performedBy.size() <= 120))
         && data.createdAt is timestamp;
+    }
+
+    // Store Co-Manager invites
+    match /invites/{inviteId} {
+      allow get: if isEmailVerified()
+        && isValidId(inviteId)
+        && (
+          resource == null ||
+          existing().ownerId == request.auth.uid ||
+          existing().memberEmail == request.auth.token.email.lower()
+        );
+      allow list: if isEmailVerified()
+        && (
+          existing().ownerId == request.auth.uid ||
+          existing().memberEmail == request.auth.token.email.lower()
+        );
+      allow create: if isEmailVerified()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().status == 'pending'
+        && !('memberUid' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(inviteId)
+        && existing().status == 'pending'
+        && existing().memberEmail == request.auth.token.email.lower()
+        && isValidInvite(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'memberUid', 'updatedAt'])
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().ownerName == existing().ownerName
+        && incoming().memberEmail == existing().memberEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status == 'accepted'
+        && incoming().memberUid == request.auth.uid;
+      allow delete: if isEmailVerified()
+        && isValidId(inviteId)
+        && (
+          existing().ownerId == request.auth.uid ||
+          existing().memberEmail == request.auth.token.email.lower()
+        );
     }
 
     // PII-isolated private profile
@@ -145,21 +245,47 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // User-isolated welding store inventory items
-    match /users/{userId}/items/{itemId} {
-      allow get: if isVerifiedOwner(userId)
-        && isValidId(itemId)
-        && (resource == null || existing().ownerId == request.auth.uid);
+    // Store Co-Manager membership documents
+    match /users/{userId}/members/{memberUid} {
+      allow get: if (isVerifiedOwner(userId) || (isEmailVerified() && request.auth.uid == memberUid))
+        && isValidId(memberUid)
+        && (resource == null || existing().ownerId == userId);
       allow list: if isVerifiedOwner(userId)
         && existing().ownerId == request.auth.uid;
-      allow create: if isVerifiedOwner(userId)
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isValidId(memberUid)
+        && request.auth.uid == memberUid
+        && userId != request.auth.uid
+        && isValidMember(incoming(), userId, memberUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/invites/$(incoming().inviteId))
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.ownerId == userId
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.memberEmail == request.auth.token.email.lower()
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.status == 'accepted'
+        && getAfter(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.memberUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if (isVerifiedOwner(userId) || (isEmailVerified() && request.auth.uid == memberUid))
+        && isValidId(memberUid)
+        && existing().ownerId == userId;
+    }
+
+    // Store inventory items (accessible by verified owner or authorized co-manager)
+    match /users/{userId}/items/{itemId} {
+      allow get: if isStoreOperator(userId)
+        && isValidId(itemId)
+        && (resource == null || existing().ownerId == userId);
+      allow list: if isStoreOperator(userId)
+        && existing().ownerId == userId;
+      allow create: if isStoreOperator(userId)
         && isValidId(itemId)
         && isValidItem(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedOwner(userId)
+      allow update: if isStoreOperator(userId)
         && isValidId(itemId)
-        && existing().ownerId == request.auth.uid
+        && existing().ownerId == userId
         && isValidItem(incoming(), userId)
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
@@ -173,19 +299,19 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // User-isolated append-only audit logs
+    // Append-only audit logs (accessible by verified owner or authorized co-manager)
     match /users/{userId}/logs/{logId} {
-      allow get: if isVerifiedOwner(userId)
+      allow get: if isStoreOperator(userId)
         && isValidId(logId)
-        && (resource == null || existing().ownerId == request.auth.uid);
-      allow list: if isVerifiedOwner(userId)
-        && existing().ownerId == request.auth.uid;
-      allow create: if isVerifiedOwner(userId)
+        && (resource == null || existing().ownerId == userId);
+      allow list: if isStoreOperator(userId)
+        && existing().ownerId == userId;
+      allow create: if isStoreOperator(userId)
         && isValidId(logId)
         && isValidLog(incoming(), userId)
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/users/$(userId)/items/$(incoming().itemId))
-        && getAfter(/databases/$(database)/documents/users/$(userId)/items/$(incoming().itemId)).data.ownerId == request.auth.uid;
+        && getAfter(/databases/$(database)/documents/users/$(userId)/items/$(incoming().itemId)).data.ownerId == userId;
       allow update: if false;
       allow delete: if isVerifiedOwner(userId)
         && isValidId(logId)
