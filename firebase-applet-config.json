@@ -1,12 +1,10 @@
 {
-  "projectId": "gen-lang-client-0302083651",
-  "appId": "1:1097903397878:web:c18947b3461bc944de85d7",
-  "apiKey": "AIzaSyD-VDbHy9NqsQENO2MsFyBsJpOmmoLdzrA",
-  "authDomain": "gen-lang-client-0302083651.firebaseapp.com",
+  "projectId": "stock-f646b",
+  "appId": "1:1077813587483:web:74da060bc2a62822b5d2be",
+  "apiKey": "AIzaSyCRhTo1jUyUA7fVUwWxWmdVEZofeMn-Fww",
+  "authDomain": "stock-f646b.firebaseapp.com",
   "firestoreDatabaseId": "ai-studio-weldstoreproweld-31aee107-5a4d-4318-8a7f-5d5e25b1c664",
-  "storageBucket": "gen-lang-client-0302083651.firebasestorage.app",
-  "messagingSenderId": "1097903397878",
-  "measurementId": "",
-  "oAuthClientId": "1097903397878-198lvndeheuc2mt7okiaium2i7mjpihh.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "storageBucket": "stock-f646b.firebasestorage.app",
+  "messagingSenderId": "1077813587483",
+  "measurementId": "G-MYD76L6148"
 }
