@@ -407,7 +407,7 @@ export function SettingsModal({
                       </p>
                       <p className="text-slate-500 font-tech">{activeSharedInvite.ownerEmail}</p>
                       <p className="text-[11px] text-slate-500 pt-0.5">
-                        সহযোগী হিসেবে আপনি স্টক দেখা, নতুন আইটেম যোগ, এডিট এবং জমা/ইস্যু করতে পারবেন।
+                        সহযোগী হিসেবে আপনি স্টক দেখা, নতুন প্রোডাক্ট যোগ এবং + জমা / - ইস্যু করতে পারবেন (এডিট বা ডিলিট করা যাবে না)।
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">

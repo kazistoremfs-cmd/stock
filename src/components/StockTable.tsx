@@ -16,7 +16,9 @@ interface StockTableProps {
   onStockOut: (item: InventoryItem) => void;
   onEditItem: (item: InventoryItem) => void;
   onDeleteItem: (item: InventoryItem) => void;
+  canEdit?: boolean;
   canDelete?: boolean;
+  canAddItem?: boolean;
   onOpenAddItem: () => void;
   onClearFilters: () => void;
 }
@@ -35,7 +37,9 @@ export function StockTable({
   onStockOut,
   onEditItem,
   onDeleteItem,
+  canEdit = true,
   canDelete = true,
+  canAddItem = true,
   onOpenAddItem,
   onClearFilters,
 }: StockTableProps) {
@@ -116,14 +120,16 @@ export function StockTable({
                 সকল স্টক দেখুন
               </button>
             )}
-            <button
-              type="button"
-              onClick={onOpenAddItem}
-              className="min-h-[38px] px-4 py-1.5 bg-white border border-slate-200 text-slate-800 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-amber-600" />
-              <span>নতুন আইটেম</span>
-            </button>
+            {canAddItem && (
+              <button
+                type="button"
+                onClick={onOpenAddItem}
+                className="min-h-[38px] px-4 py-1.5 bg-white border border-slate-200 text-slate-800 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-amber-600" />
+                <span>নতুন আইটেম</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -211,14 +217,16 @@ export function StockTable({
                           >
                             - ইস্যু
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onEditItem(item)}
-                            aria-label={`${item.name} সম্পাদনা`}
-                            className="min-h-[32px] min-w-[32px] p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer flex items-center justify-center"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => onEditItem(item)}
+                              aria-label={`${item.name} সম্পাদনা`}
+                              className="min-h-[32px] min-w-[32px] p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {canDelete && (
                             <button
                               type="button"
@@ -309,14 +317,16 @@ export function StockTable({
                     >
                       - ইস্যু
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onEditItem(item)}
-                      aria-label={`${item.name} সম্পাদনা`}
-                      className="min-h-[40px] min-w-[40px] p-2 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center shrink-0"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => onEditItem(item)}
+                        aria-label={`${item.name} সম্পাদনা`}
+                        className="min-h-[40px] min-w-[40px] p-2 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg transition-colors cursor-pointer flex items-center justify-center shrink-0"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    )}
                     {canDelete && (
                       <button
                         type="button"

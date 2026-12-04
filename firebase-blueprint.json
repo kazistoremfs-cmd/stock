@@ -349,7 +349,7 @@
     },
     "/users/{userId}/items/{itemId}": {
       "schema": { "$ref": "#/entities/InventoryItem" },
-      "description": "Store room inventory items accessible by verified owner or authorized co-manager."
+      "description": "Store room inventory items; authorized co-managers may read, create new items, and update currentStock via transactions, while only the verified owner may edit item details or delete items."
     },
     "/users/{userId}/logs/{logId}": {
       "schema": { "$ref": "#/entities/TransactionLog" },

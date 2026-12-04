@@ -429,21 +429,23 @@ export default function App() {
       }
     );
 
-    seedAlZahidStoreIfNeeded(
-      storeOwnerId,
-      currentUser.displayName || currentUser.email || undefined
-    )
-      .then((addedCount) => {
-        if (active && addedCount > 0) {
-          showToast(
-            'success',
-            `PDF তালিকা থেকে ${addedCount}টি প্রোডাক্ট ক্যাটাগরি ও সর্বনিম্ন স্টক ২ সহ যুক্ত করা হয়েছে।`
-          );
-        }
-      })
-      .catch(() => {
-        // Non-fatal if offline or transient; will retry on next load
-      });
+    if (storeOwnerId === currentUser.uid) {
+      seedAlZahidStoreIfNeeded(
+        storeOwnerId,
+        currentUser.displayName || currentUser.email || undefined
+      )
+        .then((addedCount) => {
+          if (active && addedCount > 0) {
+            showToast(
+              'success',
+              `PDF তালিকা থেকে ${addedCount}টি প্রোডাক্ট ক্যাটাগরি ও সর্বনিম্ন স্টক ২ সহ যুক্ত করা হয়েছে।`
+            );
+          }
+        })
+        .catch(() => {
+          // Non-fatal if offline or transient; will retry on next load
+        });
+    }
 
     return () => {
       active = false;
@@ -655,6 +657,7 @@ export default function App() {
     minStock: number;
   }) => {
     if (!currentUser || !storeOwnerId) return;
+    if (data.id && !isStoreOwner) return;
     try {
       await saveInventoryItem(storeOwnerId, { ...data, performedBy: actorLabel });
       setIsAddItemOpen(false);
@@ -1019,12 +1022,15 @@ export default function App() {
               })
             }
             onEditItem={(item) => {
+              if (!isStoreOwner) return;
               setEditingItem(item);
               setPendingBarcode('');
               setIsAddItemOpen(true);
             }}
             onDeleteItem={(item) => setDeletingItem(item)}
+            canEdit={isStoreOwner}
             canDelete={isStoreOwner}
+            canAddItem={true}
             onOpenAddItem={() => {
               setEditingItem(null);
               setPendingBarcode(searchQuery.trim());
@@ -1113,7 +1119,7 @@ export default function App() {
       {/* Modals */}
       <AddItemModal
         isOpen={isAddItemOpen}
-        editingItem={editingItem}
+        editingItem={isStoreOwner ? editingItem : null}
         defaultBarcode={pendingBarcode}
         defaultCategory={categoryFilter !== 'ALL' ? categoryFilter : ''}
         onClose={() => {

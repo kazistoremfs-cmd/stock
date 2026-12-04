@@ -271,19 +271,20 @@ service cloud.firestore {
         && existing().ownerId == userId;
     }
 
-    // Store inventory items (accessible by verified owner or authorized co-manager)
+    // Store inventory items (co-manager may read, create items, and adjust currentStock; only owner may edit metadata or delete)
     match /users/{userId}/items/{itemId} {
       allow get: if isStoreOperator(userId)
         && isValidId(itemId)
         && (resource == null || existing().ownerId == userId);
       allow list: if isStoreOperator(userId)
         && existing().ownerId == userId;
-      allow create: if isStoreOperator(userId)
+      allow create: if isEmailVerified()
         && isValidId(itemId)
         && isValidItem(incoming(), userId)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isStoreOperator(userId)
+        && incoming().updatedAt == request.time
+        && isStoreOperator(userId);
+      allow update: if isEmailVerified()
         && isValidId(itemId)
         && existing().ownerId == userId
         && isValidItem(incoming(), userId)
@@ -291,8 +292,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'spec', 'category', 'barcode', 'unit', 'minStock', 'updatedAt'])
+          (
+            isStoreOperator(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt'])
+          ) || (
+            isVerifiedOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'spec', 'category', 'barcode', 'unit', 'minStock', 'updatedAt'])
+          )
         );
       allow delete: if isVerifiedOwner(userId)
         && isValidId(itemId)
