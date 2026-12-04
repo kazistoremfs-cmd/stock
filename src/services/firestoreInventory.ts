@@ -16,6 +16,11 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import {
+  AL_ZAHID_PDF_ITEMS,
+  AL_ZAHID_SEED_STORAGE_PREFIX,
+  AL_ZAHID_TARGET_UID,
+} from '../data/alZahidStoreSeed';
 import { LEGACY_SAMPLE_ITEM_IDS, LEGACY_SAMPLE_LOG_IDS } from '../data/initialData';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -787,4 +792,156 @@ export async function revokeOrLeaveStoreAccess(
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `invites/${safeInviteId}`);
   }
+}
+
+const inFlightAlZahidSeeds = new Map<string, Promise<number>>();
+
+export function markAlZahidSeedCompleted(storeOwnerId: string): void {
+  if (storeOwnerId !== AL_ZAHID_TARGET_UID) return;
+  try {
+    localStorage.setItem(`${AL_ZAHID_SEED_STORAGE_PREFIX}${storeOwnerId}`, 'done');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function seedAlZahidStoreIfNeeded(
+  storeOwnerId: string,
+  performedBy?: string
+): Promise<number> {
+  if (storeOwnerId !== AL_ZAHID_TARGET_UID) {
+    return 0;
+  }
+
+  try {
+    if (localStorage.getItem(`${AL_ZAHID_SEED_STORAGE_PREFIX}${storeOwnerId}`) === 'done') {
+      return 0;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  const existingTask = inFlightAlZahidSeeds.get(storeOwnerId);
+  if (existingTask) {
+    return existingTask;
+  }
+
+  const task = (async () => {
+    const basePath = `users/${storeOwnerId}`;
+    try {
+      const [itemsSnap, logsSnap] = await Promise.all([
+        getDocs(query(collection(db, 'users', storeOwnerId, 'items'), where('ownerId', '==', storeOwnerId))),
+        getDocs(query(collection(db, 'users', storeOwnerId, 'logs'), where('ownerId', '==', storeOwnerId))),
+      ]);
+
+      const alreadySeededInFirestore =
+        itemsSnap.docs.some((d) => d.id.startsWith('alzahid-pdf-item-')) ||
+        logsSnap.docs.some((d) => d.id.startsWith('alzahid-pdf-log-'));
+
+      if (alreadySeededInFirestore) {
+        markAlZahidSeedCompleted(storeOwnerId);
+        return 0;
+      }
+
+      const existingNameSpecSet = new Set<string>();
+      for (const itemDoc of itemsSnap.docs) {
+        const data = itemDoc.data();
+        const name = typeof data.name === 'string' ? data.name.trim().toLowerCase() : '';
+        const spec = typeof data.spec === 'string' ? data.spec.trim().toLowerCase() : '';
+        if (name) {
+          existingNameSpecSet.add(`${name}|${spec}`);
+        }
+      }
+
+      const itemsToCreate = AL_ZAHID_PDF_ITEMS.filter((seedItem) => {
+        const key = `${seedItem.name.trim().toLowerCase()}|${seedItem.spec.trim().toLowerCase()}`;
+        return !existingNameSpecSet.has(key);
+      });
+
+      if (itemsToCreate.length === 0) {
+        markAlZahidSeedCompleted(storeOwnerId);
+        return 0;
+      }
+
+      let batch = writeBatch(db);
+      let opCount = 0;
+
+      const commitAndReset = async () => {
+        if (opCount > 0) {
+          await batch.commit();
+          batch = writeBatch(db);
+          opCount = 0;
+        }
+      };
+
+      // Write all items first so log existsAfter rule succeeds cleanly
+      for (const seedItem of itemsToCreate) {
+        const itemId = sanitizeDocId(seedItem.id, 'alzahid-pdf-item');
+        const cleanName = clampStr(seedItem.name, 120);
+        const cleanSpec = clampStr(seedItem.spec, 120);
+        const cleanCategory = clampStr(seedItem.category, 40);
+        const cleanUnit = clampStr(seedItem.unit, 40) || 'পিস';
+        const cleanStock = clampNum(seedItem.currentStock, 0, 0);
+        const cleanMinStock = clampNum(seedItem.minStock, 0, 2);
+
+        const itemPayload: Record<string, unknown> = {
+          ownerId: storeOwnerId,
+          name: cleanName,
+          spec: cleanSpec,
+          unit: cleanUnit,
+          currentStock: cleanStock,
+          minStock: cleanMinStock,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (cleanCategory) {
+          itemPayload.category = cleanCategory;
+        }
+
+        batch.set(doc(db, 'users', storeOwnerId, 'items', itemId), itemPayload);
+        opCount += 1;
+        if (opCount >= 350) await commitAndReset();
+      }
+
+      for (const seedItem of itemsToCreate) {
+        const cleanStock = clampNum(seedItem.currentStock, 0, 0);
+        if (cleanStock <= 0) continue;
+
+        const itemId = sanitizeDocId(seedItem.id, 'alzahid-pdf-item');
+        const logId = sanitizeDocId(
+          seedItem.id.replace('alzahid-pdf-item-', 'alzahid-pdf-log-'),
+          'alzahid-pdf-log'
+        );
+
+        batch.set(
+          doc(db, 'users', storeOwnerId, 'logs', logId),
+          buildLogWriteData(storeOwnerId, {
+            type: TransactionType.IN,
+            itemId,
+            itemName: seedItem.name,
+            itemSpec: seedItem.spec,
+            unit: seedItem.unit,
+            quantity: cleanStock,
+            balanceAfter: cleanStock,
+            supplier: 'PDF স্টক খাতা',
+            note: 'হাতের লেখা স্টক খাতা থেকে যুক্ত',
+            performedBy,
+          })
+        );
+        opCount += 1;
+        if (opCount >= 350) await commitAndReset();
+      }
+
+      await commitAndReset();
+      markAlZahidSeedCompleted(storeOwnerId);
+      return itemsToCreate.length;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, basePath);
+    }
+  })().finally(() => {
+    inFlightAlZahidSeeds.delete(storeOwnerId);
+  });
+
+  inFlightAlZahidSeeds.set(storeOwnerId, task);
+  return task;
 }

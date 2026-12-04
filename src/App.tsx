@@ -24,11 +24,13 @@ import {
   createStoreInvite,
   deleteInventoryItem,
   ensureUserProfile,
+  markAlZahidSeedCompleted,
   purgeLegacySampleRecords,
   recordStockTransaction,
   replaceAllStoreData,
   revokeOrLeaveStoreAccess,
   saveInventoryItem,
+  seedAlZahidStoreIfNeeded,
   subscribeToStoreData,
   subscribeToTeamAccess,
 } from './services/firestoreInventory';
@@ -427,6 +429,22 @@ export default function App() {
       }
     );
 
+    seedAlZahidStoreIfNeeded(
+      storeOwnerId,
+      currentUser.displayName || currentUser.email || undefined
+    )
+      .then((addedCount) => {
+        if (active && addedCount > 0) {
+          showToast(
+            'success',
+            `PDF তালিকা থেকে ${addedCount}টি প্রোডাক্ট ক্যাটাগরি ও সর্বনিম্ন স্টক ২ সহ যুক্ত করা হয়েছে।`
+          );
+        }
+      })
+      .catch(() => {
+        // Non-fatal if offline or transient; will retry on next load
+      });
+
     return () => {
       active = false;
       unsubscribeStore();
@@ -564,7 +582,8 @@ export default function App() {
     const todayStr = new Date().toDateString();
     let lowStockCount = 0;
     for (const item of items) {
-      if (item.currentStock <= item.minStock) {
+      const isTools = (item.category ?? '').toUpperCase() === 'TOOLS';
+      if (!isTools && item.currentStock <= item.minStock) {
         lowStockCount += 1;
       }
     }
@@ -599,7 +618,10 @@ export default function App() {
 
   // Filtered Stock Items
   const lowStockItems = useMemo(
-    () => items.filter((item) => item.currentStock <= item.minStock),
+    () =>
+      items.filter(
+        (item) => (item.category ?? '').toUpperCase() !== 'TOOLS' && item.currentStock <= item.minStock
+      ),
     [items]
   );
 
@@ -607,7 +629,12 @@ export default function App() {
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
       if (categoryFilter !== 'ALL' && (item.category ?? '') !== categoryFilter) return false;
-      if (lowStockOnly && item.currentStock > item.minStock) return false;
+      if (
+        lowStockOnly &&
+        ((item.category ?? '').toUpperCase() === 'TOOLS' || item.currentStock > item.minStock)
+      ) {
+        return false;
+      }
       if (!q) return true;
       const haystack = `${item.name} ${item.spec} ${item.category ?? ''} ${item.unit} ${item.barcode ?? ''}`.toLowerCase();
       return haystack.includes(q);
@@ -728,6 +755,7 @@ export default function App() {
     try {
       await verifyRecentSession(currentUser);
       await replaceAllStoreData(currentUser.uid, items, logs, [], []);
+      markAlZahidSeedCompleted(currentUser.uid);
       try {
         localStorage.removeItem(getUserItemsKey(currentUser.uid));
         localStorage.removeItem(getUserLogsKey(currentUser.uid));

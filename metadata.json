@@ -1,6 +1,6 @@
 {
   "name": "WeldStore Pro — Welding Store Room Inventory",
   "description": "Bilingual (Bangla & English) Welding Store Room Inventory & Stock Management System with Google Sheets live sync and offline localStorage cache.",
-  "requestFramePermissions": ["camera"],
+  "requestFramePermissions": [],
   "majorCapabilities": []
 }
