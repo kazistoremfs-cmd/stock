@@ -945,3 +945,84 @@ export async function seedAlZahidStoreIfNeeded(
   inFlightAlZahidSeeds.set(storeOwnerId, task);
   return task;
 }
+
+const PLATE_TO_ELECTRODE_MIGRATION_PREFIX = 'alzahid_plate_to_electrode_v1_';
+const inFlightPlateMigrations = new Map<string, Promise<number>>();
+
+export async function migratePlateCategoryToElectrodeRodIfNeeded(
+  storeOwnerId: string
+): Promise<number> {
+  if (!storeOwnerId) return 0;
+
+  try {
+    if (localStorage.getItem(`${PLATE_TO_ELECTRODE_MIGRATION_PREFIX}${storeOwnerId}`) === 'done') {
+      return 0;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  const existingTask = inFlightPlateMigrations.get(storeOwnerId);
+  if (existingTask) {
+    return existingTask;
+  }
+
+  const task = (async () => {
+    const itemsPath = `users/${storeOwnerId}/items`;
+    try {
+      const itemsSnap = await getDocs(
+        query(collection(db, 'users', storeOwnerId, 'items'), where('ownerId', '==', storeOwnerId))
+      );
+
+      const plateDocs = itemsSnap.docs.filter((d) => {
+        const cat = d.data().category;
+        return typeof cat === 'string' && cat.trim().toUpperCase() === 'PLATE';
+      });
+
+      if (plateDocs.length === 0) {
+        try {
+          localStorage.setItem(`${PLATE_TO_ELECTRODE_MIGRATION_PREFIX}${storeOwnerId}`, 'done');
+        } catch {
+          // Ignore storage errors
+        }
+        return 0;
+      }
+
+      let batch = writeBatch(db);
+      let opCount = 0;
+
+      const commitAndReset = async () => {
+        if (opCount > 0) {
+          await batch.commit();
+          batch = writeBatch(db);
+          opCount = 0;
+        }
+      };
+
+      for (const plateDoc of plateDocs) {
+        batch.update(plateDoc.ref, {
+          category: 'ইলেক্ট্রোড রড',
+          updatedAt: serverTimestamp(),
+        });
+        opCount += 1;
+        if (opCount >= 350) await commitAndReset();
+      }
+
+      await commitAndReset();
+
+      try {
+        localStorage.setItem(`${PLATE_TO_ELECTRODE_MIGRATION_PREFIX}${storeOwnerId}`, 'done');
+      } catch {
+        // Ignore storage errors
+      }
+      return plateDocs.length;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, itemsPath);
+    }
+  })().finally(() => {
+    inFlightPlateMigrations.delete(storeOwnerId);
+  });
+
+  inFlightPlateMigrations.set(storeOwnerId, task);
+  return task;
+}

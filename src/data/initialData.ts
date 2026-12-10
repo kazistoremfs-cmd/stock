@@ -2,7 +2,7 @@ import { InventoryItem, TransactionLog } from '../types/inventory';
 
 export const COMMON_UNITS = ['Packet', 'kg', 'Roll', 'Cylinder', 'Pcs', 'Box', 'Pair', 'Feet', 'Set'];
 
-export const ITEM_CATEGORIES = ['MIG', 'TIG', 'SEFTY', 'DISK', 'PLATE', 'TOOLS'] as const;
+export const ITEM_CATEGORIES = ['MIG', 'TIG', 'SEFTY', 'DISK', 'PLATE', 'TOOLS', 'ইলেক্ট্রোড রড'] as const;
 
 export const WELDING_BATCH_PRESETS = ['SMAW', 'GTAW', 'FCAW', 'GMAW', '3G', '4G', '6G'];
 

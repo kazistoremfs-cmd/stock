@@ -187,7 +187,7 @@
         },
         "category": {
           "type": "string",
-          "description": "Item category (MIG, TIG, SEFTY, DISK, PLATE, TOOLS).",
+          "description": "Item category (MIG, TIG, SEFTY, DISK, PLATE, TOOLS, ইলেক্ট্রোড রড).",
           "maxLength": 40
         },
         "barcode": {

@@ -25,6 +25,7 @@ import {
   deleteInventoryItem,
   ensureUserProfile,
   markAlZahidSeedCompleted,
+  migratePlateCategoryToElectrodeRodIfNeeded,
   purgeLegacySampleRecords,
   recordStockTransaction,
   replaceAllStoreData,
@@ -434,11 +435,18 @@ export default function App() {
         storeOwnerId,
         currentUser.displayName || currentUser.email || undefined
       )
-        .then((addedCount) => {
+        .then(async (addedCount) => {
           if (active && addedCount > 0) {
             showToast(
               'success',
               `PDF তালিকা থেকে ${addedCount}টি প্রোডাক্ট ক্যাটাগরি ও সর্বনিম্ন স্টক ২ সহ যুক্ত করা হয়েছে।`
+            );
+          }
+          const migratedCount = await migratePlateCategoryToElectrodeRodIfNeeded(storeOwnerId);
+          if (active && migratedCount > 0) {
+            showToast(
+              'success',
+              `${migratedCount}টি PLATE প্রোডাক্ট "ইলেক্ট্রোড রড" ক্যাটাগরিতে স্থানান্তর করা হয়েছে।`
             );
           }
         })
