@@ -6,7 +6,7 @@ import {
   User,
 } from 'firebase/auth';
 import { AlertTriangle, CheckCircle2, Flame, Plus, Users, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddItemModal } from './components/AddItemModal';
 import { AuthGate } from './components/AuthGate';
 import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
@@ -14,8 +14,9 @@ import { Header } from './components/Header';
 import { getLocalDateKey, HistoryTable } from './components/HistoryTable';
 import { OrderListView } from './components/OrderListView';
 import { SettingsModal } from './components/SettingsModal';
-import { StockTable } from './components/StockTable';
+import { StockTable, UNCATEGORIZED_FILTER } from './components/StockTable';
 import { SummaryCards } from './components/SummaryCards';
+import { TransactionDetailModal } from './components/TransactionDetailModal';
 import { TransactionModal } from './components/TransactionModal';
 import { LEGACY_SAMPLE_ITEM_IDS, LEGACY_SAMPLE_LOG_IDS } from './data/initialData';
 import { auth, googleProvider } from './firebase';
@@ -29,11 +30,13 @@ import {
   purgeLegacySampleRecords,
   recordStockTransaction,
   replaceAllStoreData,
+  revertTransactionLog,
   revokeOrLeaveStoreAccess,
   saveInventoryItem,
   seedAlZahidStoreIfNeeded,
   subscribeToStoreData,
   subscribeToTeamAccess,
+  updateTransactionLog,
 } from './services/firestoreInventory';
 import { pullFromSheets, pushToSheets } from './services/sheetsSync';
 import {
@@ -187,6 +190,7 @@ export default function App() {
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [pendingBarcode, setPendingBarcode] = useState('');
   const [deletingItem, setDeletingItem] = useState<InventoryItem | null>(null);
+  const [selectedLog, setSelectedLog] = useState<TransactionLog | null>(null);
   const [transactionModal, setTransactionModal] = useState<{
     isOpen: boolean;
     mode: TransactionType;
@@ -197,6 +201,10 @@ export default function App() {
     item: null,
   });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  const saveSubmittingRef = useRef(false);
+  const txSubmittingRef = useRef(false);
+  const logMutationRef = useRef(false);
 
   // Toast feedback
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -638,7 +646,12 @@ export default function App() {
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
-      if (categoryFilter !== 'ALL' && (item.category ?? '') !== categoryFilter) return false;
+      const trimmedCat = (item.category ?? '').trim();
+      if (categoryFilter === UNCATEGORIZED_FILTER) {
+        if (trimmedCat !== '') return false;
+      } else if (categoryFilter !== 'ALL' && trimmedCat !== categoryFilter) {
+        return false;
+      }
       if (
         lowStockOnly &&
         ((item.category ?? '').toUpperCase() === 'TOOLS' || item.currentStock > item.minStock)
@@ -666,6 +679,8 @@ export default function App() {
   }) => {
     if (!currentUser || !storeOwnerId) return;
     if (data.id && !isStoreOwner) return;
+    if (saveSubmittingRef.current) return;
+    saveSubmittingRef.current = true;
     try {
       await saveInventoryItem(storeOwnerId, { ...data, performedBy: actorLabel });
       setIsAddItemOpen(false);
@@ -677,6 +692,8 @@ export default function App() {
       );
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'আইটেম সেভ করা যায়নি।');
+    } finally {
+      saveSubmittingRef.current = false;
     }
   };
 
@@ -688,6 +705,64 @@ export default function App() {
       showToast('success', `"${target.name}" মুছে ফেলা হয়েছে।`);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'আইটেম মুছে ফেলা যায়নি।');
+    }
+  };
+
+  const handleUpdateLog = async (
+    target: TransactionLog,
+    updates: {
+      quantity: number;
+      supplier?: string;
+      challanNo?: string;
+      traineeName?: string;
+      batch?: string;
+      booth?: string;
+      note?: string;
+    }
+  ) => {
+    if (!currentUser || !storeOwnerId || !isStoreOwner) return;
+    if (logMutationRef.current) return;
+    logMutationRef.current = true;
+    try {
+      const res = await updateTransactionLog(storeOwnerId, target, updates);
+      setSelectedLog(null);
+      if (res.itemUpdated && res.stockDelta !== 0) {
+        showToast(
+          'success',
+          `${res.itemName} আপডেট হয়েছে (স্টক ${res.stockDelta > 0 ? `+${res.stockDelta}` : res.stockDelta} ${res.unit} সমন্বয়)।`
+        );
+      } else {
+        showToast('success', `${res.itemName} এর লেনদেন তথ্য আপডেট হয়েছে।`);
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'লেনদেন আপডেট করা যায়নি।');
+      throw err;
+    } finally {
+      logMutationRef.current = false;
+    }
+  };
+
+  const handleDeleteLogFromDetail = async (target: TransactionLog) => {
+    if (!currentUser || !storeOwnerId || !isStoreOwner) return;
+    if (logMutationRef.current) return;
+    logMutationRef.current = true;
+    try {
+      const res = await revertTransactionLog(storeOwnerId, target);
+      setSelectedLog(null);
+      if (res.itemUpdated) {
+        const msg =
+          res.delta > 0
+            ? `${res.itemName}: +${res.delta} ${res.unit} স্টকে ফেরত যোগ হয়েছে ও লগ মুছে ফেলা হয়েছে।`
+            : `${res.itemName}: ${Math.abs(res.delta)} ${res.unit} স্টক থেকে সমন্বয় করে লগ মুছে ফেলা হয়েছে।`;
+        showToast('success', msg);
+      } else {
+        showToast('success', `${res.itemName} এর লগটি মুছে ফেলা হয়েছে।`);
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'লেনদেন মুছে স্টক সমন্বয় করা যায়নি।');
+      throw err;
+    } finally {
+      logMutationRef.current = false;
     }
   };
 
@@ -703,6 +778,8 @@ export default function App() {
     note?: string;
   }) => {
     if (!currentUser || !storeOwnerId) return;
+    if (txSubmittingRef.current) return;
+    txSubmittingRef.current = true;
     try {
       const res = await recordStockTransaction(storeOwnerId, {
         ...payload,
@@ -717,6 +794,8 @@ export default function App() {
       );
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'লেনদেন সম্পন্ন হয়নি।');
+    } finally {
+      txSubmittingRef.current = false;
     }
   };
 
@@ -1007,6 +1086,7 @@ export default function App() {
         {activeTab === 'stock' ? (
           <StockTable
             items={filteredItems}
+            allItems={items}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             categoryFilter={categoryFilter}
@@ -1083,6 +1163,7 @@ export default function App() {
               setHistoryDateFrom('');
               setHistoryDateTo('');
             }}
+            onViewLog={(log) => setSelectedLog(log)}
           />
         )}
       </main>
@@ -1129,13 +1210,15 @@ export default function App() {
         isOpen={isAddItemOpen}
         editingItem={isStoreOwner ? editingItem : null}
         defaultBarcode={pendingBarcode}
-        defaultCategory={categoryFilter !== 'ALL' ? categoryFilter : ''}
+        defaultCategory={
+          categoryFilter !== 'ALL' && categoryFilter !== UNCATEGORIZED_FILTER ? categoryFilter : ''
+        }
         onClose={() => {
           setIsAddItemOpen(false);
           setEditingItem(null);
           setPendingBarcode('');
         }}
-        onSave={(data) => void handleSaveItem(data)}
+        onSave={(data) => handleSaveItem(data)}
       />
 
       <TransactionModal
@@ -1144,7 +1227,7 @@ export default function App() {
         items={items}
         preselectedItem={transactionModal.item}
         onClose={() => setTransactionModal((prev) => ({ ...prev, isOpen: false }))}
-        onSubmit={(payload) => void handleTransactionSubmit(payload)}
+        onSubmit={(payload) => handleTransactionSubmit(payload)}
       />
 
       <SettingsModal
@@ -1180,6 +1263,17 @@ export default function App() {
         item={deletingItem}
         onCancel={() => setDeletingItem(null)}
         onConfirm={(target) => void handleConfirmDelete(target)}
+      />
+
+      <TransactionDetailModal
+        log={selectedLog ? logs.find((l) => l.id === selectedLog.id) ?? selectedLog : null}
+        currentItem={
+          selectedLog ? items.find((i) => i.id === selectedLog.itemId) ?? null : null
+        }
+        canManage={isStoreOwner}
+        onClose={() => setSelectedLog(null)}
+        onUpdateLog={handleUpdateLog}
+        onDeleteLog={handleDeleteLogFromDetail}
       />
 
       {/* Toast Notification */}

@@ -353,7 +353,7 @@
     },
     "/users/{userId}/logs/{logId}": {
       "schema": { "$ref": "#/entities/TransactionLog" },
-      "description": "Append-only stock movement audit logs accessible by verified owner or authorized co-manager."
+      "description": "Stock movement audit logs; authorized co-managers may read and append, while only the verified owner may update editable details/quantity or delete logs."
     }
   }
 }

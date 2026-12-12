@@ -19,7 +19,7 @@ interface TransactionModalProps {
     batch?: string;
     booth?: string;
     note?: string;
-  }) => void;
+  }) => Promise<void> | void;
 }
 
 export function TransactionModal({
@@ -42,9 +42,11 @@ export function TransactionModal({
   const [booth, setBooth] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const itemPickerRef = useRef<HTMLDivElement | null>(null);
   const itemSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const submitLockRef = useRef(false);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
@@ -64,6 +66,8 @@ export function TransactionModal({
     setBooth('');
     setNote('');
     setError('');
+    setIsSubmitting(false);
+    submitLockRef.current = false;
   }, [isOpen, mode, preselectedItemId]);
 
   useEffect(() => {
@@ -125,8 +129,10 @@ export function TransactionModal({
     });
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) return;
+
     if (!selectedItem) {
       setError('একটি আইটেম নির্বাচন করুন।');
       return;
@@ -146,17 +152,25 @@ export function TransactionModal({
       return;
     }
 
-    onSubmit({
-      type: activeMode,
-      itemId: selectedItem.id,
-      quantity: parsedQty,
-      supplier: !isOut ? supplier.trim() : undefined,
-      challanNo: !isOut ? challanNo.trim() : undefined,
-      traineeName: isOut ? traineeName.trim() : undefined,
-      batch: isOut ? batch.trim() : undefined,
-      booth: isOut ? booth.trim() : undefined,
-      note: note.trim() || undefined,
-    });
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+    setError('');
+    try {
+      await onSubmit({
+        type: activeMode,
+        itemId: selectedItem.id,
+        quantity: parsedQty,
+        supplier: !isOut ? supplier.trim() : undefined,
+        challanNo: !isOut ? challanNo.trim() : undefined,
+        traineeName: isOut ? traineeName.trim() : undefined,
+        batch: isOut ? batch.trim() : undefined,
+        booth: isOut ? booth.trim() : undefined,
+        note: note.trim() || undefined,
+      });
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -192,9 +206,10 @@ export function TransactionModal({
           </div>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+            className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -205,11 +220,12 @@ export function TransactionModal({
           <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-lg">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => {
                 setActiveMode(TransactionType.IN);
                 setError('');
               }}
-              className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                 !isOut
                   ? 'bg-white text-emerald-800 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -219,11 +235,12 @@ export function TransactionModal({
             </button>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => {
                 setActiveMode(TransactionType.OUT);
                 setError('');
               }}
-              className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                 isOut
                   ? 'bg-white text-amber-800 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -537,21 +554,26 @@ export function TransactionModal({
           <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onClose}
-              className="min-h-[42px] px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-medium rounded-lg cursor-pointer"
+              className="min-h-[42px] px-4 py-2 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 border border-slate-200 text-sm font-medium rounded-lg cursor-pointer"
             >
               বাতিল
             </button>
             <button
               type="submit"
-              disabled={exceedsStock || !selectedItem}
+              disabled={exceedsStock || !selectedItem || isSubmitting}
               className={`min-h-[42px] px-5 py-2 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                 isOut
                   ? 'bg-amber-600 hover:bg-amber-700'
                   : 'bg-emerald-700 hover:bg-emerald-800'
               }`}
             >
-              {isOut ? 'ইস্যু নিশ্চিত করুন' : 'জমা নিশ্চিত করুন'}
+              {isSubmitting
+                ? 'সংরক্ষণ হচ্ছে...'
+                : isOut
+                  ? 'ইস্যু নিশ্চিত করুন'
+                  : 'জমা নিশ্চিত করুন'}
             </button>
           </div>
         </form>

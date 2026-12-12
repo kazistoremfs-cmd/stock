@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { COMMON_UNITS, ITEM_CATEGORIES } from '../data/initialData';
 import { InventoryItem } from '../types/inventory';
 
@@ -18,7 +18,7 @@ interface AddItemModalProps {
     unit: string;
     initialStock: number;
     minStock: number;
-  }) => void;
+  }) => Promise<void> | void;
 }
 
 export function AddItemModal({
@@ -37,6 +37,8 @@ export function AddItemModal({
   const [initialStock, setInitialStock] = useState('0');
   const [minStock, setMinStock] = useState('5');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -58,12 +60,16 @@ export function AddItemModal({
       setMinStock('5');
     }
     setError('');
+    setIsSubmitting(false);
+    submitLockRef.current = false;
   }, [isOpen, editingItem, defaultBarcode, defaultCategory]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) return;
+
     const trimmedName = name.trim();
     if (!trimmedName) {
       setError('আইটেমের নাম লিখুন।');
@@ -80,16 +86,24 @@ export function AddItemModal({
       return;
     }
 
-    onSave({
-      id: editingItem?.id,
-      name: trimmedName,
-      spec: spec.trim(),
-      category: category.trim(),
-      barcode: barcode.trim(),
-      unit: unit.trim() || 'Pcs',
-      initialStock: parsedInitial,
-      minStock: parsedMin,
-    });
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+    setError('');
+    try {
+      await onSave({
+        id: editingItem?.id,
+        name: trimmedName,
+        spec: spec.trim(),
+        category: category.trim(),
+        barcode: barcode.trim(),
+        unit: unit.trim() || 'Pcs',
+        initialStock: parsedInitial,
+        minStock: parsedMin,
+      });
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -252,16 +266,22 @@ export function AddItemModal({
           <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={onClose}
-              className="min-h-[42px] px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-medium rounded-lg cursor-pointer"
+              className="min-h-[42px] px-4 py-2 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 border border-slate-200 text-sm font-medium rounded-lg cursor-pointer"
             >
               বাতিল
             </button>
             <button
               type="submit"
-              className="min-h-[42px] px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-lg cursor-pointer"
+              disabled={isSubmitting}
+              className="min-h-[42px] px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg cursor-pointer"
             >
-              {editingItem ? 'আপডেট করুন' : 'আইটেম যোগ করুন'}
+              {isSubmitting
+                ? 'সংরক্ষণ হচ্ছে...'
+                : editingItem
+                  ? 'আপডেট করুন'
+                  : 'আইটেম যোগ করুন'}
             </button>
           </div>
         </form>

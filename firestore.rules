@@ -305,7 +305,7 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // Append-only audit logs (accessible by verified owner or authorized co-manager)
+    // Audit logs (co-manager may read and append; only verified owner may update editable details/quantity or delete)
     match /users/{userId}/logs/{logId} {
       allow get: if isStoreOperator(userId)
         && isValidId(logId)
@@ -318,7 +318,21 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/users/$(userId)/items/$(incoming().itemId))
         && getAfter(/databases/$(database)/documents/users/$(userId)/items/$(incoming().itemId)).data.ownerId == userId;
-      allow update: if false;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(logId)
+        && isValidLog(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().type == existing().type
+        && incoming().itemId == existing().itemId
+        && incoming().itemName == existing().itemName
+        && incoming().itemSpec == existing().itemSpec
+        && incoming().unit == existing().unit
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'quantity', 'balanceAfter', 'supplier', 'challanNo',
+          'traineeName', 'batch', 'booth', 'note'
+        ]);
       allow delete: if isVerifiedOwner(userId)
         && isValidId(logId)
         && existing().ownerId == request.auth.uid;

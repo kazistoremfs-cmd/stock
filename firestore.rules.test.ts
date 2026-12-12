@@ -139,9 +139,9 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
   },
   {
     id: 12,
-    name: 'Immutable audit log tampering via update',
+    name: 'Co-manager audit log tampering via update',
     expectedDecision: 'PERMISSION_DENIED',
-    auth: { uid: 'user1', email: 'owner@gmail.com', emailVerified: true },
+    auth: { uid: 'co_manager_2', email: 'comanager@gmail.com', emailVerified: true },
     targetPath: '/users/user1/logs/log-1',
     operation: 'update',
     payload: { quantity: 999 },

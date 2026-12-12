@@ -397,6 +397,172 @@ export async function deleteInventoryItem(userId: string, itemId: string): Promi
   }
 }
 
+export async function revertTransactionLog(
+  userId: string,
+  log: TransactionLog
+): Promise<{ itemName: string; unit: string; delta: number; itemUpdated: boolean }> {
+  const safeLogId = sanitizeDocId(log.id, 'log');
+  const logRef = doc(db, 'users', userId, 'logs', safeLogId);
+  const logPath = `users/${userId}/logs/${safeLogId}`;
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const logSnap = await tx.get(logRef);
+      if (!logSnap.exists()) {
+        throw new Error('এই লেনদেনটি ইতিমধ্যে মুছে ফেলা হয়েছে।');
+      }
+
+      const logData = logSnap.data();
+      const logType = logData.type === TransactionType.OUT ? TransactionType.OUT : TransactionType.IN;
+      const rawItemId = typeof logData.itemId === 'string' && logData.itemId ? logData.itemId : log.itemId;
+      const safeItemId = sanitizeDocId(rawItemId, 'item');
+      const itemRef = doc(db, 'users', userId, 'items', safeItemId);
+      const itemSnap = await tx.get(itemRef);
+
+      const qty = clampNum(logData.quantity ?? log.quantity, 0.001, 0);
+      const itemName = typeof logData.itemName === 'string' && logData.itemName ? logData.itemName : log.itemName;
+      const unit = typeof logData.unit === 'string' && logData.unit ? logData.unit : log.unit;
+      const delta = logType === TransactionType.OUT ? qty : -qty;
+
+      let itemUpdated = false;
+      if (itemSnap.exists() && qty > 0) {
+        const currentStock =
+          typeof itemSnap.data().currentStock === 'number' ? itemSnap.data().currentStock : 0;
+        const nextStock =
+          logType === TransactionType.OUT
+            ? Math.min(MAX_STOCK_LIMIT, Number((currentStock + qty).toFixed(3)))
+            : Math.max(0, Number((currentStock - qty).toFixed(3)));
+
+        tx.update(itemRef, {
+          currentStock: nextStock,
+          updatedAt: serverTimestamp(),
+        });
+        itemUpdated = true;
+      }
+
+      tx.delete(logRef);
+      return { itemName, unit, delta, itemUpdated };
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('ইতিমধ্যে মুছে ফেলা হয়েছে')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.WRITE, logPath);
+  }
+}
+
+export async function updateTransactionLog(
+  userId: string,
+  log: TransactionLog,
+  updates: {
+    quantity: number;
+    supplier?: string;
+    challanNo?: string;
+    traineeName?: string;
+    batch?: string;
+    booth?: string;
+    note?: string;
+  }
+): Promise<{
+  itemName: string;
+  unit: string;
+  quantity: number;
+  stockDelta: number;
+  itemUpdated: boolean;
+}> {
+  const safeLogId = sanitizeDocId(log.id, 'log');
+  const logRef = doc(db, 'users', userId, 'logs', safeLogId);
+  const logPath = `users/${userId}/logs/${safeLogId}`;
+
+  const nextQty = Number(Number(updates.quantity).toFixed(3));
+  if (!Number.isFinite(nextQty) || nextQty <= 0 || nextQty > MAX_STOCK_LIMIT) {
+    throw new Error('পরিমাণ অবশ্যই শূন্যের বেশি এবং অনুমোদিত সীমার মধ্যে হতে হবে।');
+  }
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const logSnap = await tx.get(logRef);
+      if (!logSnap.exists()) {
+        throw new Error('এই লেনদেনটি আর পাওয়া যায়নি।');
+      }
+
+      const logData = logSnap.data();
+      const logType = logData.type === TransactionType.OUT ? TransactionType.OUT : TransactionType.IN;
+      const rawItemId =
+        typeof logData.itemId === 'string' && logData.itemId ? logData.itemId : log.itemId;
+      const safeItemId = sanitizeDocId(rawItemId, 'item');
+      const itemRef = doc(db, 'users', userId, 'items', safeItemId);
+      const itemSnap = await tx.get(itemRef);
+
+      const oldQty = clampNum(logData.quantity ?? log.quantity, 0.001, 0);
+      const itemName =
+        typeof logData.itemName === 'string' && logData.itemName ? logData.itemName : log.itemName;
+      const unit = typeof logData.unit === 'string' && logData.unit ? logData.unit : log.unit;
+      const oldBalanceAfter = clampNum(logData.balanceAfter ?? log.balanceAfter, 0, 0);
+
+      // OUT: reducing issued quantity returns stock (+), increasing reduces stock (-)
+      // IN: increasing deposited quantity adds stock (+), reducing subtracts stock (-)
+      const stockDelta =
+        logType === TransactionType.OUT
+          ? Number((oldQty - nextQty).toFixed(3))
+          : Number((nextQty - oldQty).toFixed(3));
+
+      let itemUpdated = false;
+      let nextBalanceAfter = Math.max(0, Number((oldBalanceAfter + stockDelta).toFixed(3)));
+
+      if (itemSnap.exists() && stockDelta !== 0) {
+        const currentStock =
+          typeof itemSnap.data().currentStock === 'number' ? itemSnap.data().currentStock : 0;
+        const nextStock = Number((currentStock + stockDelta).toFixed(3));
+        if (nextStock < 0) {
+          throw new Error(
+            `অপর্যাপ্ত স্টক! বর্তমান মজুদ ${currentStock} ${unit} থাকায় এতটা পরিবর্তন করা যাবে না।`
+          );
+        }
+        if (nextStock > MAX_STOCK_LIMIT) {
+          throw new Error('স্টকের পরিমাণ অনুমোদিত সীমা অতিক্রম করেছে।');
+        }
+        tx.update(itemRef, {
+          currentStock: nextStock,
+          updatedAt: serverTimestamp(),
+        });
+        nextBalanceAfter = Math.min(MAX_STOCK_LIMIT, nextBalanceAfter);
+        itemUpdated = true;
+      }
+
+      const logUpdatePayload: Record<string, unknown> = {
+        quantity: nextQty,
+        balanceAfter: Math.min(MAX_STOCK_LIMIT, nextBalanceAfter),
+        note: clampStr(updates.note, 250),
+      };
+
+      if (logType === TransactionType.IN) {
+        logUpdatePayload.supplier = clampStr(updates.supplier, 120);
+        logUpdatePayload.challanNo = clampStr(updates.challanNo, 80);
+      } else {
+        logUpdatePayload.traineeName = clampStr(updates.traineeName, 120);
+        logUpdatePayload.batch = clampStr(updates.batch, 80);
+        logUpdatePayload.booth = clampStr(updates.booth, 80);
+      }
+
+      tx.update(logRef, logUpdatePayload);
+
+      return { itemName, unit, quantity: nextQty, stockDelta, itemUpdated };
+    });
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('পাওয়া যায়নি') ||
+        err.message.includes('অপর্যাপ্ত স্টক') ||
+        err.message.includes('অনুমোদিত সীমা') ||
+        err.message.includes('শূন্যের বেশি'))
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, logPath);
+  }
+}
+
 export async function recordStockTransaction(
   userId: string,
   payload: {

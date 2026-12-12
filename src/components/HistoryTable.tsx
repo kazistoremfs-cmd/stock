@@ -1,4 +1,4 @@
-import { Calendar, Search, X } from 'lucide-react';
+import { Calendar, ChevronRight, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { TransactionLog, TransactionType } from '../types/inventory';
 
@@ -21,6 +21,7 @@ interface HistoryTableProps {
   onDateToChange: (value: string) => void;
   onSelectToday: () => void;
   onResetFilters: () => void;
+  onViewLog?: (log: TransactionLog) => void;
 }
 
 export function HistoryTable({
@@ -33,6 +34,7 @@ export function HistoryTable({
   onDateToChange,
   onSelectToday,
   onResetFilters,
+  onViewLog,
 }: HistoryTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -250,6 +252,7 @@ export function HistoryTable({
                   <th className="py-2.5 px-4">আইটেম</th>
                   <th className="py-2.5 px-4 text-right">পরিমাণ</th>
                   <th className="py-2.5 px-4">বিবরণ</th>
+                  {onViewLog && <th className="py-2.5 px-4 text-right">বিস্তারিত</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -295,6 +298,18 @@ export function HistoryTable({
                           </div>
                         )}
                       </td>
+                      {onViewLog && (
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => onViewLog(log)}
+                            aria-label={`${log.itemName} সম্পূর্ণ বিবরণ দেখুন`}
+                            className="min-h-[32px] min-w-[32px] p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 rounded-md transition-colors cursor-pointer inline-flex items-center justify-center"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -339,9 +354,23 @@ export function HistoryTable({
                   </div>
 
                   {meta && <p className="text-xs text-slate-500">{meta}</p>}
-                  {log.performedBy && (
-                    <p className="text-[11px] text-slate-400">দ্বারা: {log.performedBy}</p>
-                  )}
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    {log.performedBy ? (
+                      <p className="text-[11px] text-slate-400">দ্বারা: {log.performedBy}</p>
+                    ) : (
+                      <span />
+                    )}
+                    {onViewLog && (
+                      <button
+                        type="button"
+                        onClick={() => onViewLog(log)}
+                        aria-label={`${log.itemName} সম্পূর্ণ বিবরণ দেখুন`}
+                        className="min-h-[34px] min-w-[34px] p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 rounded-md inline-flex items-center justify-center cursor-pointer shrink-0"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

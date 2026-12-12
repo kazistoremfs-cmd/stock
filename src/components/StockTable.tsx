@@ -1,9 +1,13 @@
 import { Edit3, Filter, MessageCircle, Plus, Search, Trash2 } from 'lucide-react';
+import { useMemo } from 'react';
 import { ITEM_CATEGORIES } from '../data/initialData';
 import { InventoryItem } from '../types/inventory';
 
+export const UNCATEGORIZED_FILTER = '__UNCATEGORIZED__';
+
 interface StockTableProps {
   items: InventoryItem[];
+  allItems: InventoryItem[];
   searchQuery: string;
   onSearchChange: (value: string) => void;
   categoryFilter: string;
@@ -25,6 +29,7 @@ interface StockTableProps {
 
 export function StockTable({
   items,
+  allItems,
   searchQuery,
   onSearchChange,
   categoryFilter,
@@ -44,6 +49,35 @@ export function StockTable({
   onClearFilters,
 }: StockTableProps) {
   const hasActiveFilters = searchQuery.trim() !== '' || categoryFilter !== 'ALL' || lowStockOnly;
+
+  const { categoryEntries, uncategorizedCount, totalItemCount } = useMemo(() => {
+    const counts = new Map<string, number>();
+    let uncategorized = 0;
+
+    for (const cat of ITEM_CATEGORIES) {
+      counts.set(cat, 0);
+    }
+
+    for (const item of allItems) {
+      const cat = (item.category ?? '').trim();
+      if (!cat) {
+        uncategorized += 1;
+      } else {
+        counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      }
+    }
+
+    const entries = Array.from(counts.entries()).map(([category, count]) => ({
+      category,
+      count,
+    }));
+
+    return {
+      categoryEntries: entries,
+      uncategorizedCount: uncategorized,
+      totalItemCount: allItems.length,
+    };
+  }, [allItems]);
 
   return (
     <section
@@ -69,14 +103,17 @@ export function StockTable({
               aria-label="ক্যাটাগরি ফিল্টার"
               value={categoryFilter}
               onChange={(e) => onCategoryFilterChange(e.target.value)}
-              className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600 cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600 cursor-pointer font-tech tabular-nums"
             >
-              <option value="ALL">সব ক্যাটাগরি</option>
-              {ITEM_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+              <option value="ALL">সব ক্যাটাগরি ({totalItemCount})</option>
+              {categoryEntries.map(({ category, count }) => (
+                <option key={category} value={category}>
+                  {category} ({count})
                 </option>
               ))}
+              {uncategorizedCount > 0 && (
+                <option value={UNCATEGORIZED_FILTER}>অন্যান্য ({uncategorizedCount})</option>
+              )}
             </select>
 
             <button
@@ -103,6 +140,82 @@ export function StockTable({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Category-wise Total Item Count Bar */}
+        <div
+          role="group"
+          aria-label="ক্যাটাগরি অনুযায়ী মোট আইটেম সংখ্যা"
+          className="flex items-center gap-1.5 overflow-x-auto pt-0.5 pb-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => onCategoryFilterChange('ALL')}
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+              categoryFilter === 'ALL'
+                ? 'bg-slate-900 border-slate-900 text-white'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <span>সব</span>
+            <span
+              className={`font-tech tabular-nums ${
+                categoryFilter === 'ALL' ? 'text-amber-300' : 'text-slate-500'
+              }`}
+            >
+              {totalItemCount}
+            </span>
+          </button>
+
+          {categoryEntries.map(({ category, count }) => {
+            const isActive = categoryFilter === category;
+            return (
+              <button
+                key={category}
+                type="button"
+                onClick={() => onCategoryFilterChange(isActive ? 'ALL' : category)}
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                  isActive
+                    ? 'bg-slate-900 border-slate-900 text-white'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span>{category}</span>
+                <span
+                  className={`font-tech tabular-nums ${
+                    isActive ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+
+          {uncategorizedCount > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                onCategoryFilterChange(
+                  categoryFilter === UNCATEGORIZED_FILTER ? 'ALL' : UNCATEGORIZED_FILTER
+                )
+              }
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                categoryFilter === UNCATEGORIZED_FILTER
+                  ? 'bg-slate-900 border-slate-900 text-white'
+                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <span>অন্যান্য</span>
+              <span
+                className={`font-tech tabular-nums ${
+                  categoryFilter === UNCATEGORIZED_FILTER ? 'text-amber-300' : 'text-slate-500'
+                }`}
+              >
+                {uncategorizedCount}
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
