@@ -83,14 +83,15 @@ export function TransactionDetailModal({
   const formatDateTime = (iso: string) => {
     try {
       const d = new Date(iso);
-      const dateStr = d.toLocaleDateString('bn-BD', {
+      const dateStr = d.toLocaleDateString('en-GB', {
         day: '2-digit',
         month: 'long',
         year: 'numeric',
       });
-      const timeStr = d.toLocaleTimeString('bn-BD', {
+      const timeStr = d.toLocaleTimeString('en-US', {
         hour: '2-digit',
         minute: '2-digit',
+        hour12: true,
       });
       return `${dateStr} · ${timeStr}`;
     } catch {

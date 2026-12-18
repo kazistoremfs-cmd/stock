@@ -87,14 +87,15 @@ export function HistoryTable({
   const formatTimestamp = (iso: string) => {
     try {
       const date = new Date(iso);
-      const datePart = date.toLocaleDateString('bn-BD', {
+      const datePart = date.toLocaleDateString('en-GB', {
         day: '2-digit',
         month: 'short',
         ...(date.getFullYear() !== currentYear ? { year: 'numeric' } : {}),
       });
-      const timePart = date.toLocaleTimeString('bn-BD', {
+      const timePart = date.toLocaleTimeString('en-US', {
         hour: '2-digit',
         minute: '2-digit',
+        hour12: true,
       });
       return `${datePart} · ${timePart}`;
     } catch {

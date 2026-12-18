@@ -56,7 +56,7 @@ export function OrderListView({ lowStockItems, onGoToStock }: OrderListViewProps
   const formattedMessage = useMemo(() => {
     if (selectedItems.length === 0) return '';
 
-    const todayLabel = new Date().toLocaleDateString('bn-BD', {
+    const todayLabel = new Date().toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',

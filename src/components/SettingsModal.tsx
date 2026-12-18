@@ -520,7 +520,15 @@ export function SettingsModal({
                     </label>
                     {lastSyncedAt && (
                       <span className="text-xs text-slate-500 font-tech tabular-nums">
-                        সর্বশেষ সিঙ্ক: {new Date(lastSyncedAt).toLocaleString('bn-BD')}
+                        সর্বশেষ সিঙ্ক:{' '}
+                        {new Date(lastSyncedAt).toLocaleString('en-GB', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })}
                       </span>
                     )}
                   </div>

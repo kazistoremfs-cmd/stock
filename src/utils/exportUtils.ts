@@ -86,7 +86,14 @@ export function exportLogsCsv(logs: TransactionLog[]) {
   const rows = logs.map((log) =>
     [
       log.id,
-      new Date(log.timestamp).toLocaleString(),
+      new Date(log.timestamp).toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }),
       log.type === TransactionType.IN ? 'Stock In (জমা)' : 'Stock Out (ইস্যু)',
       log.itemName,
       log.itemSpec,

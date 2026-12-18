@@ -16,6 +16,7 @@ import { OrderListView } from './components/OrderListView';
 import { SettingsModal } from './components/SettingsModal';
 import { StockTable, UNCATEGORIZED_FILTER } from './components/StockTable';
 import { SummaryCards } from './components/SummaryCards';
+import { ProductDetailModal } from './components/ProductDetailModal';
 import { TransactionDetailModal } from './components/TransactionDetailModal';
 import { TransactionModal } from './components/TransactionModal';
 import { LEGACY_SAMPLE_ITEM_IDS, LEGACY_SAMPLE_LOG_IDS } from './data/initialData';
@@ -190,6 +191,7 @@ export default function App() {
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [pendingBarcode, setPendingBarcode] = useState('');
   const [deletingItem, setDeletingItem] = useState<InventoryItem | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<InventoryItem | null>(null);
   const [selectedLog, setSelectedLog] = useState<TransactionLog | null>(null);
   const [transactionModal, setTransactionModal] = useState<{
     isOpen: boolean;
@@ -1119,6 +1121,7 @@ export default function App() {
             canEdit={isStoreOwner}
             canDelete={isStoreOwner}
             canAddItem={true}
+            onSelectItem={(item) => setSelectedProduct(item)}
             onOpenAddItem={() => {
               setEditingItem(null);
               setPendingBarcode(searchQuery.trim());
@@ -1263,6 +1266,30 @@ export default function App() {
         item={deletingItem}
         onCancel={() => setDeletingItem(null)}
         onConfirm={(target) => void handleConfirmDelete(target)}
+      />
+
+      <ProductDetailModal
+        item={selectedProduct ? items.find((i) => i.id === selectedProduct.id) ?? selectedProduct : null}
+        logs={logs}
+        onClose={() => setSelectedProduct(null)}
+        onStockIn={(item) =>
+          setTransactionModal({
+            isOpen: true,
+            mode: TransactionType.IN,
+            item,
+          })
+        }
+        onStockOut={(item) =>
+          setTransactionModal({
+            isOpen: true,
+            mode: TransactionType.OUT,
+            item,
+          })
+        }
+        onInspectLog={(log) => {
+          setSelectedProduct(null);
+          setSelectedLog(log);
+        }}
       />
 
       <TransactionDetailModal

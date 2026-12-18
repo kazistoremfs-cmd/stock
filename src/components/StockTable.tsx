@@ -23,6 +23,7 @@ interface StockTableProps {
   canEdit?: boolean;
   canDelete?: boolean;
   canAddItem?: boolean;
+  onSelectItem?: (item: InventoryItem) => void;
   onOpenAddItem: () => void;
   onClearFilters: () => void;
 }
@@ -45,6 +46,7 @@ export function StockTable({
   canEdit = true,
   canDelete = true,
   canAddItem = true,
+  onSelectItem,
   onOpenAddItem,
   onClearFilters,
 }: StockTableProps) {
@@ -272,22 +274,30 @@ export function StockTable({
                       }`}
                     >
                       <td className="py-2.5 px-4">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-slate-900">{item.name}</span>
-                          {item.spec && (
-                            <span className="text-xs text-slate-500 font-tech">{item.spec}</span>
-                          )}
-                          {item.category && (
-                            <span className="px-1.5 py-0.5 text-[11px] font-tech font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
-                              {item.category}
+                        <button
+                          type="button"
+                          onClick={() => onSelectItem?.(item)}
+                          className="w-full text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 rounded"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-slate-900 group-hover:text-amber-700 group-hover:underline underline-offset-2 transition-colors">
+                              {item.name}
                             </span>
-                          )}
-                        </div>
-                        {item.barcode && (
-                          <div className="text-xs text-slate-400 font-tech mt-0.5">
-                            {item.barcode}
+                            {item.spec && (
+                              <span className="text-xs text-slate-500 font-tech">{item.spec}</span>
+                            )}
+                            {item.category && (
+                              <span className="px-1.5 py-0.5 text-[11px] font-tech font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
+                                {item.category}
+                              </span>
+                            )}
                           </div>
-                        )}
+                          {item.barcode && (
+                            <div className="text-xs text-slate-400 font-tech mt-0.5">
+                              {item.barcode}
+                            </div>
+                          )}
+                        </button>
                       </td>
 
                       <td className="py-2.5 px-4 text-right font-tech tabular-nums whitespace-nowrap">
@@ -370,10 +380,16 @@ export function StockTable({
                   key={item.id}
                   className={`p-3.5 space-y-2.5 ${isLow ? 'bg-red-50/40' : 'bg-white'}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelectItem?.(item)}
+                    className="w-full text-left flex items-start justify-between gap-2 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 rounded"
+                  >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h3 className="text-sm font-semibold text-slate-900 break-words">{item.name}</h3>
+                        <h3 className="text-sm font-semibold text-slate-900 group-hover:text-amber-700 group-hover:underline underline-offset-2 break-words">
+                          {item.name}
+                        </h3>
                         {item.spec && (
                           <span className="text-xs text-slate-500 font-tech">{item.spec}</span>
                         )}
@@ -412,7 +428,7 @@ export function StockTable({
                       </span>{' '}
                       <span className="text-xs text-slate-500">{item.unit}</span>
                     </div>
-                  </div>
+                  </button>
 
                   <div className="flex items-center gap-2">
                     <button
