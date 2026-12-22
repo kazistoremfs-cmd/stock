@@ -189,9 +189,9 @@ export function HistoryTable({
 
         {/* Date Range Filter */}
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 pt-0.5">
-          <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
-            <div className="flex items-center gap-2 min-w-0">
-              <label htmlFor="history-date-from" className="text-xs text-slate-500 whitespace-nowrap w-11 sm:w-auto shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
+              <label htmlFor="history-date-from" className="text-[11px] sm:text-xs text-slate-500 whitespace-nowrap shrink-0">
                 থেকে:
               </label>
               <input
@@ -200,11 +200,11 @@ export function HistoryTable({
                 value={dateFrom}
                 max={dateTo || todayKey}
                 onChange={(e) => onDateFromChange(e.target.value)}
-                className="flex-1 sm:flex-initial min-w-0 min-h-[38px] px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-tech tabular-nums text-slate-900 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
+                className="w-full sm:w-auto sm:flex-initial min-w-0 min-h-[38px] px-2 sm:px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-tech tabular-nums text-slate-900 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
               />
             </div>
-            <div className="flex items-center gap-2 min-w-0">
-              <label htmlFor="history-date-to" className="text-xs text-slate-500 whitespace-nowrap w-11 sm:w-auto shrink-0">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
+              <label htmlFor="history-date-to" className="text-[11px] sm:text-xs text-slate-500 whitespace-nowrap shrink-0">
                 পর্যন্ত:
               </label>
               <input
@@ -214,7 +214,7 @@ export function HistoryTable({
                 min={dateFrom || undefined}
                 max={todayKey}
                 onChange={(e) => onDateToChange(e.target.value)}
-                className="flex-1 sm:flex-initial min-w-0 min-h-[38px] px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-tech tabular-nums text-slate-900 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
+                className="w-full sm:w-auto sm:flex-initial min-w-0 min-h-[38px] px-2 sm:px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-tech tabular-nums text-slate-900 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
               />
             </div>
           </div>

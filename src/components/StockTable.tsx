@@ -1,4 +1,4 @@
-import { Edit3, Filter, MessageCircle, Plus, Search, Trash2 } from 'lucide-react';
+import { Edit3, Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { ITEM_CATEGORIES } from '../data/initialData';
 import { InventoryItem } from '../types/inventory';
@@ -13,9 +13,6 @@ interface StockTableProps {
   categoryFilter: string;
   onCategoryFilterChange: (value: string) => void;
   lowStockOnly: boolean;
-  lowStockCount: number;
-  onToggleLowStockOnly: () => void;
-  onOpenOrderList: () => void;
   onStockIn: (item: InventoryItem) => void;
   onStockOut: (item: InventoryItem) => void;
   onEditItem: (item: InventoryItem) => void;
@@ -36,9 +33,6 @@ export function StockTable({
   categoryFilter,
   onCategoryFilterChange,
   lowStockOnly,
-  lowStockCount,
-  onToggleLowStockOnly,
-  onOpenOrderList,
   onStockIn,
   onStockOut,
   onEditItem,
@@ -88,60 +82,15 @@ export function StockTable({
     >
       {/* Search, Scan & Filter Toolbar */}
       <div className="p-3.5 sm:p-4 border-b border-slate-200 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="আইটেম বা বারকোড খুঁজুন..."
-              className="w-full min-h-[40px] pl-9 pr-3.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
-            />
-          </div>
-
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <select
-              aria-label="ক্যাটাগরি ফিল্টার"
-              value={categoryFilter}
-              onChange={(e) => onCategoryFilterChange(e.target.value)}
-              className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600 cursor-pointer font-tech tabular-nums"
-            >
-              <option value="ALL">সব ক্যাটাগরি ({totalItemCount})</option>
-              {categoryEntries.map(({ category, count }) => (
-                <option key={category} value={category}>
-                  {category} ({count})
-                </option>
-              ))}
-              {uncategorizedCount > 0 && (
-                <option value={UNCATEGORIZED_FILTER}>অন্যান্য ({uncategorizedCount})</option>
-              )}
-            </select>
-
-            <button
-              type="button"
-              onClick={onToggleLowStockOnly}
-              className={`flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border transition-colors whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer ${
-                lowStockOnly
-                  ? 'bg-red-600 border-red-600 text-white'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Filter className="w-3.5 h-3.5 shrink-0" />
-              <span>কম স্টক</span>
-            </button>
-
-            {lowStockCount > 0 && (
-              <button
-                type="button"
-                onClick={onOpenOrderList}
-                className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>অর্ডার ({lowStockCount})</span>
-              </button>
-            )}
-          </div>
+        <div className="relative w-full">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="আইটেম বা বারকোড খুঁজুন..."
+            className="w-full min-h-[40px] pl-9 pr-3.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-amber-600 focus:ring-1 focus:ring-amber-600"
+          />
         </div>
 
         {/* Category-wise Total Item Count Bar */}

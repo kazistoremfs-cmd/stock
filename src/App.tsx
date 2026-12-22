@@ -1094,9 +1094,6 @@ export default function App() {
             categoryFilter={categoryFilter}
             onCategoryFilterChange={setCategoryFilter}
             lowStockOnly={lowStockOnly}
-            lowStockCount={lowStockItems.length}
-            onToggleLowStockOnly={() => setLowStockOnly((prev) => !prev)}
-            onOpenOrderList={() => setActiveTab('orders')}
             onStockIn={(item) =>
               setTransactionModal({
                 isOpen: true,
